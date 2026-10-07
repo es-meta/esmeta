@@ -40,14 +40,15 @@ trait EffectDecl { self: TyChecker =>
           .getOrElse(k, Set.empty))).toMap,
       )
 
-    def fieldUpdate(fld: String, value: AbsValue)(using AbsState): Effect =
-      Effect({
-        value.ty.record.bases match
-          case Inf => Map()
-          case Fin(set) =>
-            val baseTys = set.map(ManualInfo.tyModel.baseOf(_))
-            baseTys.map { baseTy => baseTy -> Set(fld) }.toMap
-      }) ⊔ this
+    /** effect of writing a field of an object described by `baseTy` */
+    def fieldUpdate(fld: String, baseTy: ValueTy)(using AbsState): Effect =
+      Effect(basesOf(baseTy).map(_ -> Set(fld)).toMap) ⊔ this
+
+    /** base types of an object (every base type if unknown) */
+    private def basesOf(baseTy: ValueTy): Set[String] =
+      baseTy.record.bases match
+        case Inf      => allBases
+        case Fin(set) => set.map(ManualInfo.tyModel.baseOf(_))
 
     def +(baseTy: String, field: Set[String]) = Effect(map + (baseTy -> field))
 
@@ -74,6 +75,10 @@ trait EffectDecl { self: TyChecker =>
     lazy val Bot: Effect = Effect(Map.empty)
 
     lazy val Empty: Effect = Effect()
+
+    /** all base types */
+    lazy val allBases: Set[String] =
+      ManualInfo.tyModel.declMap.keySet.map(ManualInfo.tyModel.baseOf(_))
 
     /** appender */
     private given Rule[Set[String]] = iterableRule("(", ", ", ")")
