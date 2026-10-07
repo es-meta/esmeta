@@ -1383,10 +1383,21 @@ trait AbsTransferDecl { analyzer: TyChecker =>
       } yield tty -> newProp).toMap)
       // Transport argument guards before substituting the symbolic shape.
       val transported = map.map { (sym, value) =>
-        sym -> value.copy(guard = value.guard.transport(effect))
+        sym -> stableArgument(value, effect)
+          .copy(guard = value.guard.transport(effect))
       }
       val ivalue @ AbsValue(isymty, iguard) = instantiate(symty, transported)
       AbsValue(isymty, newGuard && iguard)
+
+    /** keep an argument description only if it still denotes the argument value
+      * after the call; otherwise, fall back to its type weakened by the callee
+      * effect
+      */
+    private def stableArgument(value: AbsValue, effect: Effect)(using
+      st: AbsState,
+    ): AbsValue =
+      if (value.symty.isStable(effect)) value
+      else value.copy(symty = STy(effect(value.ty)))
 
     /** instantiation of type proposition */
     def instantiate(
