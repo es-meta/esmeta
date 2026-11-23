@@ -345,6 +345,54 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       lengthExpr -> "let x = (sizeof x)",
       substrExpr -> "let x = (substring x x)",
       substrExprTo -> "let x = (substring x x x)",
+      // -----------------------------------------------------------------------
+      repeatCopiesExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatConsistingExpr ->
+      """%0 = (concat 48cu)
+      |%1 = (+ x x)
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatContainingExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatOccurrencesExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatTruncatedExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |while (&& (< 0 (sizeof %0)) (< (sizeof %2) %1)) %2 = (concat %2 %0)
+      |let x = (substring %2 0 %1)""".stripMargin,
+      // -----------------------------------------------------------------------
       trim -> "let x = (trim (trim > x) <)",
       trimStart -> "let x = (trim > x)",
       trimEnd -> "let x = (trim x <)",

@@ -353,6 +353,12 @@ class Translator(spec: Spec) {
     case StringExpression(expr)  => compile(pb, expr)
     case SubstringExpression(expr, from, to) =>
       s"${pb.use(Dep.Internal("SubString"))}(${compile(pb, expr)}, ${compile(pb, from)}, ${compile(pb, to)})"
+    case RepeatExpression(str, count, form) =>
+      val s = compile(pb, str)
+      val n = compile(pb, count)
+      if (form == RepeatExpressionForm.Truncated)
+        s"$s.repeat(Math.ceil($n / $s.length)).slice(0, $n)"
+      else s"$s.repeat($n)"
     case TrimExpression(expr, leading, trailing) =>
       s"${pb.use(Dep.Internal("Trim"))}(${compile(pb, expr)}, $leading, $trailing)"
     case NumberOfExpression(_, _, ReferenceExpression(ref), _) =>

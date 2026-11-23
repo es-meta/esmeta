@@ -629,6 +629,37 @@ class Compiler(
           compile(fb, from),
           to.map(compile(fb, _)),
         )
+      case RepeatExpression(expr, count, form) =>
+        val (s, sExpr) = fb.newTIdWithExpr
+        val (n, nExpr) = fb.newTIdWithExpr
+        val (r, rExpr) = fb.newTIdWithExpr
+        lazy val append = IAssign(r, EVariadic(VOp.Concat, List(rExpr, sExpr)))
+        // skip the loop for the empty string (e.g., `"".repeat(2 ** 31 - 1)`)
+        lazy val nonEmpty = lessThan(zero, ESizeOf(sExpr))
+        fb.addInst(
+          IAssign(s, EVariadic(VOp.Concat, List(compile(fb, expr)))),
+          IAssign(n, compile(fb, count)),
+          IAssign(r, EStr("")),
+        )
+        if (form == RepeatExpressionForm.Truncated)
+          // repeat until long enough, and then truncate
+          fb.addInst(
+            IWhile(
+              and(nonEmpty, lessThan(ESizeOf(rExpr), nExpr)),
+              append,
+            ),
+          )
+          ESubstring(rExpr, zero, Some(nExpr))
+        else
+          val (i, iExpr) = fb.newTIdWithExpr
+          fb.addInst(
+            IAssign(i, zero),
+            IWhile(
+              and(nonEmpty, lessThan(iExpr, nExpr)),
+              ISeq(List(append, IAssign(i, inc(iExpr)))),
+            ),
+          )
+          rExpr
       case TrimExpression(expr, leading, trailing) =>
         (leading, trailing) match {
           case (false, false) => compile(fb, expr)

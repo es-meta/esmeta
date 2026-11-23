@@ -198,6 +198,18 @@ class CaseCollector extends UnitWalker {
       case SubstringExpression(expr, from, to) =>
         val t = to.fold("")(_ => " to {{ expr }}")
         s"the substring of {{ expr }} from {{ expr }}$t"
+      case RepeatExpression(_, _, form) =>
+        import RepeatExpressionForm.*
+        form match
+          case Copies =>
+            "the String value that is made from {{ expr }} copies of {{ expr }} appended together"
+          case Consisting =>
+            "the String value consisting of {{ expr }} occurrences of {{ expr }}"
+          case Containing =>
+            "the String value containing {{ expr }} occurrences of {{ expr }}"
+          case Occurrences => "{{ expr }} occurrences of {{ expr }}"
+          case Truncated =>
+            "the String value consisting of repeated concatenations of {{ expr }} truncated to length {{ expr }}"
       case TrimExpression(expr, leading, trailing) =>
         val str = (leading, trailing) match
           case (true, true)   => "both leading and trailing"

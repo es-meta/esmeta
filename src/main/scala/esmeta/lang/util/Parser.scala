@@ -385,6 +385,7 @@ trait Parsers extends IndentParsers {
     recordExpr |
     lengthExpr |
     substrExpr |
+    repeatExpr |
     trimExpr |
     numberOfExpr |
     sourceTextExpr |
@@ -467,6 +468,22 @@ trait Parsers extends IndentParsers {
     "the length of" ~> expr ^^ { LengthExpression(_) }
 
   // `substring of` expressions
+  // repeat expressions
+  lazy val repeatExpr: PL[RepeatExpression] =
+    import RepeatExpressionForm.*
+    lazy val occurrences = calcExpr ~ ("occurrences of" ~> expr)
+    ("the String value that is made from" ~> calcExpr) ~
+    ("copies of" ~> expr <~ "appended together") ^^ {
+      case n ~ e => RepeatExpression(e, n, Copies)
+    } | ("the String value consisting of repeated concatenations of" ~> expr) ~
+    ("truncated to length" ~> expr) ^^ {
+      case e ~ n => RepeatExpression(e, n, Truncated)
+    } | ("the String value consisting of" ~> occurrences) ^^ {
+      case n ~ e => RepeatExpression(e, n, Consisting)
+    } | ("the String value containing" ~> occurrences) ^^ {
+      case n ~ e => RepeatExpression(e, n, Containing)
+    } | occurrences ^^ { case n ~ e => RepeatExpression(e, n, Occurrences) }
+
   lazy val substrExpr: PL[SubstringExpression] =
     ("the substring of" ~> expr) ~
     ("from" ~> expr) ~

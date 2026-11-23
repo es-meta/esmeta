@@ -143,6 +143,8 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case SubstringExpression(expr, from, to) =>
       walk(expr); walk(from); walkOpt(to, walk)
+    case RepeatExpression(expr, count, _) =>
+      walk(expr); walk(count)
     case TrimExpression(expr, leading, trailing) =>
       walk(expr); walk(leading); walk(trailing)
     case NumberOfExpression(name, pre, expr, exclude) =>

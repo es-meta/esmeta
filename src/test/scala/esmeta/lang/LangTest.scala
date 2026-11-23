@@ -197,6 +197,19 @@ object LangTest {
   lazy val lengthExpr = LengthExpression(refExpr)
   lazy val substrExpr = SubstringExpression(refExpr, refExpr, None)
   lazy val substrExprTo = SubstringExpression(refExpr, refExpr, Some(refExpr))
+  lazy val repeatCopiesExpr =
+    RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Copies)
+  lazy val repeatConsistingExpr = RepeatExpression(
+    HexLiteral(0x0030, true, false, Some("DIGIT ZERO")),
+    addExpr,
+    RepeatExpressionForm.Consisting,
+  )
+  lazy val repeatContainingExpr =
+    RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Containing)
+  lazy val repeatOccurrencesExpr =
+    RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Occurrences)
+  lazy val repeatTruncatedExpr =
+    RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Truncated)
   lazy val trim = TrimExpression(refExpr, T, T)
   lazy val trimStart = TrimExpression(refExpr, T, F)
   lazy val trimEnd = TrimExpression(refExpr, F, T)

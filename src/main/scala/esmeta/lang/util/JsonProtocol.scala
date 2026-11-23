@@ -83,6 +83,10 @@ object JsonProtocol extends BasicJsonProtocol {
   given Decoder[LengthExpression] = deriveDecoderWithType
   given Encoder[LengthExpression] = deriveEncoderWithType
   given Decoder[SubstringExpression] = deriveDecoderWithType
+  given Encoder[RepeatExpression] = deriveEncoderWithType
+  given Decoder[RepeatExpression] = deriveDecoderWithType
+  given Encoder[RepeatExpressionForm] = deriveEncoderWithType
+  given Decoder[RepeatExpressionForm] = deriveDecoderWithType
   given Encoder[SubstringExpression] = deriveEncoderWithType
   given Decoder[TrimExpression] = deriveDecoderWithType
   given Encoder[TrimExpression] = deriveEncoderWithType

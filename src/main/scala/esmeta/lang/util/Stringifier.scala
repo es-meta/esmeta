@@ -347,6 +347,23 @@ class Stringifier(detail: Boolean, location: Boolean) {
       case SubstringExpression(expr, from, to) =>
         app >> "the substring of " >> expr >> " from " >> from
         to.fold(app)(app >> " to " >> _)
+      case RepeatExpression(expr, count, form) =>
+        import RepeatExpressionForm.*
+        form match
+          case Copies =>
+            app >> "the String value that is made from " >> count
+            app >> " copies of " >> expr >> " appended together"
+          case Consisting =>
+            app >> "the String value consisting of " >> count
+            app >> " occurrences of " >> expr
+          case Containing =>
+            app >> "the String value containing " >> count
+            app >> " occurrences of " >> expr
+          case Occurrences =>
+            app >> count >> " occurrences of " >> expr
+          case Truncated =>
+            app >> "the String value consisting of repeated concatenations of "
+            app >> expr >> " truncated to length " >> count
       case TrimExpression(expr, leading, trailing) =>
         app >> "the String value that is a copy of " >> expr >> " with "
         app >> ((leading, trailing) match

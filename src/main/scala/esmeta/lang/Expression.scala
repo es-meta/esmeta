@@ -42,6 +42,25 @@ case class SubstringExpression(
   to: Option[Expression],
 ) extends Expression
 
+// repeat expressions
+case class RepeatExpression(
+  expr: Expression,
+  count: Expression,
+  form: RepeatExpressionForm,
+) extends Expression
+enum RepeatExpressionForm:
+  // the String value that is made from _n_ copies of _S_ appended together
+  case Copies
+  // the String value consisting of _n_ occurrences of _S_
+  case Consisting
+  // the String value containing _n_ occurrences of _S_
+  case Containing
+  // _n_ occurrences of _S_
+  case Occurrences
+  // the String value consisting of repeated concatenations of _S_ truncated
+  // to length _n_
+  case Truncated
+
 // trim expressions
 case class TrimExpression(
   expr: Expression,
