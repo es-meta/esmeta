@@ -819,6 +819,12 @@ class Stringifier(detail: Boolean, location: Boolean) {
         else app >> from >> " ≤ " >> left >> " ≤ " >> to
       case ContainsCondition(list, neg, expr) =>
         app >> list >> (if (neg) " does not contain " else " contains ") >> expr
+      case StartsWithCondition(expr, prefix, minDigits) =>
+        app >> expr >> " starts with " >> prefix
+        minDigits.foreach(n =>
+          app >> " followed by " >> n.toString >> " or more decimal digits",
+        )
+        app
       case CompoundCondition(_, op, _) =>
         import CompoundConditionOperator.*
 

@@ -604,6 +604,8 @@ object LangTest {
     F,
     ContainsConditionTarget.SuchThat(Some(ty), x, isCond),
   )
+  lazy val startsWithCond = StartsWithCondition(refExpr, str)
+  lazy val startsWithDigitsCond = StartsWithCondition(refExpr, str, Some(1))
   lazy val compCond =
     CompoundCondition(exprCond, CompoundConditionOperator.And, exprCond)
   lazy val implyCond =

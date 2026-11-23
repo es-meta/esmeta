@@ -585,7 +585,10 @@ class Translator(spec: Spec) {
         case And   => s"($l && $r)"
         case Or    => s"($l || $r)"
         case Imply => unsupported(cond, op)
-    case MetaCondition(name, _) => unsupported(cond)
+    case StartsWithCondition(expr, prefix, None) =>
+      s"${compile(pb, expr)}.startsWith(${compile(pb, prefix)})"
+    case StartsWithCondition(_, _, Some(_)) => unsupported(cond, "digits")
+    case MetaCondition(name, _)             => unsupported(cond)
   }
 
   def compile(pb: Builder, lit: Literal): String =

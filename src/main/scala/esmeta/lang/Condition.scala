@@ -101,6 +101,15 @@ enum ContainsConditionTarget extends LangElem:
   // `contains ... such that ...` condition
   case SuchThat(tyOpt: Option[Type], x: Variable, cond: Condition)
 
+// `starts with` conditions
+// e.g., `_s_ starts with *"$$"*`
+// e.g., `_s_ starts with *"$"* followed by 2 or more decimal digits`
+case class StartsWithCondition(
+  expr: Expression,
+  prefix: Expression,
+  minDigits: Option[Int] = None,
+) extends Condition
+
 // compound conditions
 case class CompoundCondition(
   left: Condition,

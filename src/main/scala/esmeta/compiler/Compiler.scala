@@ -1088,6 +1088,21 @@ class Compiler(
             lazy val c = compile(fb, cond)
             compile(fb, l, tyOpt, Name(x.name), c)
         if (neg) not(e) else e
+      case StartsWithCondition(expr, prefix, minDigits) =>
+        val s = compile(fb, expr)
+        val p = compile(fb, prefix)
+        val pLen = ESizeOf(p)
+        // NOTE: the end index of `ESubstring` is clamped to the length
+        val starts = is(ESubstring(s, zero, Some(pLen)), p)
+        minDigits.fold(starts) { n =>
+          val digits = EList(('0' to '9').map(c => EStr(c.toString)).toList)
+          val enough = not(lessThan(ESizeOf(s), add(pLen, EMath(n))))
+          val isDigits = (0 until n).map { i =>
+            val from = add(pLen, EMath(i))
+            EContains(digits, ESubstring(s, from, Some(inc(from))))
+          }
+          (starts :: enough :: isDigits.toList).reduce(and(_, _))
+        }
       case CompoundCondition(left, op, right) =>
         lazy val l = compile(fb, left)
         lazy val r = compile(fb, right)

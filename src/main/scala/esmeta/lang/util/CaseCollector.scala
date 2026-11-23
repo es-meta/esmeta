@@ -451,6 +451,9 @@ class CaseCollector extends UnitWalker {
       case ContainsCondition(list, neg, expr) =>
         val c = if (neg) "does not contain" else "contains"
         s"{{ expr }} $c {{ expr }}"
+      case StartsWithCondition(_, _, minDigits) =>
+        val d = minDigits.fold("")(_ => " followed by N or more decimal digits")
+        s"{{ expr }} starts with {{ expr }}$d"
       case CompoundCondition(left, CompoundConditionOperator.Imply, right) =>
         s"if {{ expr }}, then {{ expr }}"
       case CompoundCondition(left, op, right) =>

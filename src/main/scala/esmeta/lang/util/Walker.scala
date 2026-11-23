@@ -342,6 +342,8 @@ trait Walker extends BasicWalker {
       )
     case ContainsCondition(list, neg, target) =>
       ContainsCondition(walk(list), walk(neg), walk(target))
+    case StartsWithCondition(expr, prefix, minDigits) =>
+      StartsWithCondition(walk(expr), walk(prefix), minDigits)
     case CompoundCondition(left, op, right) =>
       CompoundCondition(walk(left), walk(op), walk(right))
     case MetaCondition(name, v) => MetaCondition(name, v)

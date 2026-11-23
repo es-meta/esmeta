@@ -650,7 +650,8 @@ trait Parsers extends IndentParsers {
       "",
       StringLiteralForm.EmptyString,
     ) | // enum
-    strLiteral <~ opt("\\([^)]*\\)".r) |
+    // with an optional note with at most one level of nested parentheses
+    strLiteral <~ opt("\\((?:[^()]|\\([^()]*\\))*\\)".r) |
     fieldLiteral |
     errObjLiteral |
     "%Symbol." ~> word <~ "%" ^^ { SymbolLiteral(_) } |
@@ -1040,6 +1041,7 @@ trait Parsers extends IndentParsers {
     extraCond |||
     specialCond |||
     containsCond |||
+    startsWithCond |||
     inclusiveIntervalCond |||
     binCond |||
     isAreCond |||
@@ -1161,6 +1163,13 @@ trait Parsers extends IndentParsers {
       ">" ^^^ GreaterThan |
       "is the same sequence of code units as" ^^^ SameCodeUnits
     expr ~ op ~ expr ^^ { case l ~ o ~ r => BinaryCondition(l, o, r) }
+
+  // `starts with` conditions
+  lazy val startsWithCond: PL[StartsWithCondition] =
+    lazy val digits = "followed by" ~> int <~ "or more decimal digits"
+    (expr <~ "starts with") ~ expr ~ opt(digits) ^^ {
+      case e ~ p ~ d => StartsWithCondition(e, p, d)
+    }
 
   // inclusive interval conditions
   lazy val inclusiveIntervalCond: PL[InclusiveIntervalCondition] = {

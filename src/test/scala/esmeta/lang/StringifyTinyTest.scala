@@ -458,6 +458,8 @@ class StringifyTinyTest extends LangTest {
       notContainsCond -> "_x_ does not contain _x_",
       containsWhoseFieldCond -> "_x_ contains a Base whose [[Field]] is _x_",
       containsSuchThatCond -> "_x_ contains a Base _x_ such that _x_ is the length of _x_",
+      startsWithCond -> "_x_ starts with *\"abc\"*",
+      startsWithDigitsCond -> "_x_ starts with *\"abc\"* followed by 1 or more decimal digits",
       compCond -> "_x_ and _x_",
       implyCond -> "If _x_ is the length of _x_, then _x_ is either *true* or *false*",
       conjunctionOfDisjunctions -> "(_x_ or _x_ is the length of _x_) and (_x_ is finite or _x_ < _x_ + _x_)",

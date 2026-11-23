@@ -278,6 +278,8 @@ trait UnitWalker extends BasicUnitWalker {
       walk(left); walk(neg); walk(from); walk(to); walk(verbose)
     case ContainsCondition(list, neg, target) =>
       walk(list); walk(neg); walk(target)
+    case StartsWithCondition(expr, prefix, _) =>
+      walk(expr); walk(prefix)
     case CompoundCondition(left, op, right) =>
       walk(left); walk(op); walk(right)
     case MetaCondition(_, _) =>

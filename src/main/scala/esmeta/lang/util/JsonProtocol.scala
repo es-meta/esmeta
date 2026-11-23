@@ -280,6 +280,8 @@ object JsonProtocol extends BasicJsonProtocol {
   given Encoder[ContainsCondition] = deriveEncoderWithType
   given Decoder[ContainsConditionTarget] = deriveDecoderWithType
   given Encoder[ContainsConditionTarget] = deriveEncoderWithType
+  given Decoder[StartsWithCondition] = deriveDecoderWithType
+  given Encoder[StartsWithCondition] = deriveEncoderWithType
   given Decoder[CompoundCondition] = deriveDecoderWithType
   given Encoder[CompoundCondition] = deriveEncoderWithType
   given Decoder[CompoundConditionOperator] = deriveDecoderWithType

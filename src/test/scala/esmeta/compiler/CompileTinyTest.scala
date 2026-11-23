@@ -677,6 +677,11 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |}
       |assert %2""".stripMargin,
       // -----------------------------------------------------------------------
+      startsWithCond ->
+      """assert (= (substring x 0 (sizeof "abc")) "abc")""",
+      startsWithDigitsCond ->
+      """assert (&& (&& (= (substring x 0 (sizeof "abc")) "abc") (! (< (sizeof x) (+ (sizeof "abc") 1)))) (contains (list ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]) (substring x (+ (sizeof "abc") 0) (+ (+ (sizeof "abc") 0) 1))))""",
+      // -----------------------------------------------------------------------
       compCond -> "assert (&& x x)",
       implyCond ->
       "assert (|| (! (= x (sizeof x))) (|| (= x true) (= x false)))",
