@@ -195,9 +195,10 @@ class CaseCollector extends UnitWalker {
         }
       case LengthExpression(expr) =>
         "the length of {{ expr }}"
-      case SubstringExpression(expr, from, to) =>
+      case SubstringExpression(expr, from, to, index) =>
         val t = to.fold("")(_ => " to {{ expr }}")
-        s"the substring of {{ expr }} from {{ expr }}$t"
+        val i = if (index) "index " else ""
+        s"the substring of {{ expr }} from $i{{ expr }}$t"
       case RepeatExpression(_, _, form) =>
         import RepeatExpressionForm.*
         form match
@@ -219,6 +220,13 @@ class CaseCollector extends UnitWalker {
             "a List whose elements are the code units that are the elements of {{ expr }}"
           case FromList =>
             "the String value whose code units are the elements of the List {{ expr }}"
+      case PartialCodeUnitsExpression(_, count, form) =>
+        val f = form.toString.toLowerCase
+        count.fold(s"the $f code unit of {{ expr }}")(_ =>
+          s"the $f {{ expr }} code units of {{ expr }}",
+        )
+      case DecimalDigitsExpression(_) =>
+        "the String value consisting of the digits of the decimal representation of {{ expr }} (in order, with no leading zeroes)"
       case TrimExpression(expr, leading, trailing) =>
         val str = (leading, trailing) match
           case (true, true)   => "both leading and trailing"
@@ -419,8 +427,8 @@ class CaseCollector extends UnitWalker {
         s"the sole element of {{ expr }}"
       case CodeUnitAtExpression(base, index) =>
         s"the code unit at index {{ expr }} within {{ expr }}"
-      case StringExpression(expr) =>
-        s"the String value {{ expr }}"
+      case StringExpression(expr, value) =>
+        if (value) "the String value {{ expr }}" else "the String {{ expr }}"
       case YetExpression(str, block) =>
         s"..."
       case AbstractClosureExpression(params, captured, body) =>

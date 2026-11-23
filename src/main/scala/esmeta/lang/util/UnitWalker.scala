@@ -141,12 +141,16 @@ trait UnitWalker extends BasicUnitWalker {
       walk(ty); walkList(fields, { case (f, e) => walk(f); walk(e) });
     case LengthExpression(expr) =>
       walk(expr)
-    case SubstringExpression(expr, from, to) =>
+    case SubstringExpression(expr, from, to, _) =>
       walk(expr); walk(from); walkOpt(to, walk)
     case RepeatExpression(expr, count, _) =>
       walk(expr); walk(count)
     case CodeUnitsExpression(expr, _) =>
       walk(expr)
+    case DecimalDigitsExpression(expr) =>
+      walk(expr)
+    case PartialCodeUnitsExpression(expr, count, _) =>
+      walk(expr); walkOpt(count, walk)
     case TrimExpression(expr, leading, trailing) =>
       walk(expr); walk(leading); walk(trailing)
     case NumberOfExpression(name, pre, expr, exclude) =>
@@ -184,7 +188,7 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case CodeUnitAtExpression(base, index) =>
       walk(base); walk(index)
-    case StringExpression(expr) =>
+    case StringExpression(expr, _) =>
       walk(expr)
     case multi: MultilineExpression =>
       walk(multi)

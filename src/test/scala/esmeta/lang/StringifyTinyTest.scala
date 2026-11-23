@@ -159,6 +159,7 @@ class StringifyTinyTest extends LangTest {
       lengthExpr -> "the length of _x_",
       substrExpr -> "the substring of _x_ from _x_",
       substrExprTo -> "the substring of _x_ from _x_ to _x_",
+      substrExprIndex -> "the substring of _x_ from index _x_",
       repeatCopiesExpr -> "the String value that is made from _x_ copies of _x_ appended together",
       repeatConsistingExpr -> "the String value consisting of _x_ + _x_ occurrences of the code unit 0x0030 (DIGIT ZERO)",
       repeatContainingExpr -> "the String value containing _x_ occurrences of _x_",
@@ -167,6 +168,13 @@ class StringifyTinyTest extends LangTest {
       codeUnitsSequenceExpr -> "a List consisting of the sequence of code units that are the elements of _x_",
       codeUnitsElementsExpr -> "a List whose elements are the code units that are the elements of _x_",
       codeUnitsFromListExpr -> "the String value whose code units are the elements of the List _x_",
+      firstCodeUnitExpr -> "the first code unit of _x_",
+      decimalDigitsExpr -> "the String value consisting of the digits of the decimal representation of _x_ (in order, with no leading zeroes)",
+      lastCodeUnitExpr -> "the last code unit of _x_",
+      firstCodeUnitsExpr -> "the first _x_ - _x_ code units of _x_",
+      firstTwoCodeUnitsExpr -> "the first two code units of _x_",
+      otherCodeUnitsExpr -> "the other _x_ code units of _x_",
+      remainingCodeUnitsExpr -> "the remaining _x_ code units of _x_",
       trim -> "the String value that is a copy of _x_ with both leading and trailing white space removed",
       trimStart -> "the String value that is a copy of _x_ with leading white space removed",
       trimEnd -> "the String value that is a copy of _x_ with trailing white space removed",
@@ -196,6 +204,7 @@ class StringifyTinyTest extends LangTest {
       soleExpr -> "the sole element of « _x_, _x_ »",
       codeUnitAtExpr -> "the code unit at index _x_ within _x_",
       strValueExpr -> "the String value _x_",
+      strExpr -> "the String _x_",
     )
 
     // -------------------------------------------------------------------------
@@ -457,6 +466,7 @@ class StringifyTinyTest extends LangTest {
       isCond -> "_x_ is the length of _x_",
       areCond -> "both _x_ and _x_ are not *true*",
       isEitherCond -> "_x_ is either *true* or *false*",
+      areEitherCond -> "the first two code units of _x_ are either *true* or *false*",
       isNeitherCond -> "_x_ is neither *true* nor *false*",
       binaryCondLt -> "_x_ < _x_ + _x_",
       inclusiveIntervalCondShort -> "2 ≤ _x_ ≤ 32",

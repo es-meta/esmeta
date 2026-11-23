@@ -387,6 +387,8 @@ trait Parsers extends IndentParsers {
     substrExpr |
     repeatExpr |
     codeUnitsExpr |
+    partialCodeUnitsExpr |
+    decimalDigitsExpr |
     trimExpr |
     numberOfExpr |
     sourceTextExpr |
@@ -496,10 +498,34 @@ trait Parsers extends IndentParsers {
     } | ("the String value whose code units are the elements of the List" ~>
     expr) ^^ { CodeUnitsExpression(_, FromList) }
 
+  // parts of code units of Strings
+  lazy val partialCodeUnitsExpr: PL[PartialCodeUnitsExpression] =
+    import PartialCodeUnitsExpressionForm.*
+    lazy val form: P[PartialCodeUnitsExpressionForm] =
+      "first" ^^^ First | "last" ^^^ Last |
+      "other" ^^^ Other | "remaining" ^^^ Remaining
+    lazy val count: P[Option[Expression]] =
+      "code unit of" ^^^ None |
+      ("two" ^^^ DecimalMathValueLiteral(2) | calcExpr) <~ "code units of" ^^ {
+        Some(_)
+      }
+    ("the" ~> form) ~ count ~ expr ^^ {
+      case f ~ n ~ e => PartialCodeUnitsExpression(e, n, f)
+    }
+
+  // decimal representations of integers as Strings
+  lazy val decimalDigitsExpr: PL[DecimalDigitsExpression] =
+    ("the String value consisting of the digits of the decimal representation of" ~>
+    expr <~ "(in order, with no leading zeroes)") ^^ {
+      DecimalDigitsExpression(_)
+    }
+
   lazy val substrExpr: PL[SubstringExpression] =
     ("the substring of" ~> expr) ~
-    ("from" ~> expr) ~
-    opt("to" ~> expr) ^^ { case e ~ f ~ t => SubstringExpression(e, f, t) }
+    ("from" ~> exists("index")) ~ expr ~
+    opt("to" ~> expr) ^^ {
+      case e ~ i ~ f ~ t => SubstringExpression(e, f, t, i)
+    }
 
   // trim expressions
   lazy val trimExpr: PL[TrimExpression] =
@@ -994,7 +1020,8 @@ trait Parsers extends IndentParsers {
   // string expressions
   lazy val stringExpr: PL[StringExpression] =
     ("the String value consisting solely of" ~> hexLiteral |
-    "the String value" ~> expr) ^^ { StringExpression(_) }
+    "the String value" ~> expr) ^^ { StringExpression(_) } |
+    "the String" ~> refExpr ^^ { StringExpression(_, false) }
 
   // rarely used expressions
   lazy val specialExpr: PL[Expression] =
@@ -1173,7 +1200,10 @@ trait Parsers extends IndentParsers {
       (opt("both") ~> expr) ~ ("and" ~> expr) <~ guard("are") ^^ {
         case e0 ~ e1 => List(e0, e1)
       } |
-      expr <~ guard("is") ^^ { List(_) }
+      expr <~ guard("is") ^^ { List(_) } |
+      partialCodeUnitsExpr.filter(_.count.isDefined) <~ guard("are") ^^ {
+        List(_)
+      }
 
     lazy val neg: P[Boolean] = isNeg | areNeg
     lazy val right: P[Boolean ~ List[Expression]] = either(neg, expr)

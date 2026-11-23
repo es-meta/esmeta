@@ -344,8 +344,10 @@ class Stringifier(detail: Boolean, location: Boolean) {
         }
       case LengthExpression(expr) =>
         app >> "the length of " >> expr
-      case SubstringExpression(expr, from, to) =>
-        app >> "the substring of " >> expr >> " from " >> from
+      case SubstringExpression(expr, from, to, index) =>
+        app >> "the substring of " >> expr >> " from "
+        if (index) app >> "index "
+        app >> from
         to.fold(app)(app >> " to " >> _)
       case RepeatExpression(expr, count, form) =>
         import RepeatExpressionForm.*
@@ -374,6 +376,17 @@ class Stringifier(detail: Boolean, location: Boolean) {
           case FromList =>
             app >> "the String value whose code units are the elements of the List "
         app >> expr
+      case PartialCodeUnitsExpression(expr, count, form) =>
+        app >> "the " >> form.toString.toLowerCase >> " "
+        count match
+          case None => app >> "code unit"
+          case Some(DecimalMathValueLiteral(n)) if n == 2 =>
+            app >> "two code units"
+          case Some(n) => app >> n >> " code units"
+        app >> " of " >> expr
+      case DecimalDigitsExpression(expr) =>
+        app >> "the String value consisting of the digits of the decimal representation of " >> expr
+        app >> " (in order, with no leading zeroes)"
       case TrimExpression(expr, leading, trailing) =>
         app >> "the String value that is a copy of " >> expr >> " with "
         app >> ((leading, trailing) match
@@ -444,10 +457,10 @@ class Stringifier(detail: Boolean, location: Boolean) {
         app >> "the sole element of " >> expr
       case CodeUnitAtExpression(base, index) =>
         app >> "the code unit at index " >> index >> " within " >> base
-      case StringExpression(lit: HexLiteral) =>
+      case StringExpression(lit: HexLiteral, true) =>
         app >> "the String value consisting solely of " >> lit
-      case StringExpression(expr) =>
-        app >> "the String value " >> expr
+      case StringExpression(expr, value) =>
+        app >> "the String " >> (if (value) "value " else "") >> expr
       case YetExpression(str, block) =>
         app >> str
         block.fold(app)(app >> _)
@@ -531,9 +544,14 @@ class Stringifier(detail: Boolean, location: Boolean) {
         app >> base >> "<sup>" >> power >> "</sup>"
       case BinaryExpression(left, op, right, form) =>
         given Rule[BinaryExpressionOperator] = binExprOpRuleWithForm(form)
-        app >> left >> " " >> op >> " " >> right
+        // binary operators are left-associative
+        val p = precedence(op)
+        calcOperandRule(app, left, precedence(left) < p)
+        app >> " " >> op >> " "
+        calcOperandRule(app, right, precedence(right) <= p)
       case UnaryExpression(op, expr) =>
-        app >> op >> expr
+        app >> op
+        calcOperandRule(app, expr, expr.isInstanceOf[BinaryExpression])
       case invoke: InvokeExpression =>
         invokeExprRule(app, invoke)
       case lit: Literal =>
@@ -571,6 +589,24 @@ class Stringifier(detail: Boolean, location: Boolean) {
   // operators for binary expressions
   given binExprOpRule: Rule[BinaryExpressionOperator] =
     binExprOpRuleWithForm(BinaryExpressionForm.Symbolic)
+
+  // operands of calculation expressions with optional parentheses
+  def calcOperandRule(
+    app: Appender,
+    expr: CalcExpression,
+    paren: Boolean,
+  ): Appender =
+    if (paren) app >> "(" >> expr >> ")" else app >> expr
+
+  // precedence of calculation expressions
+  def precedence(expr: CalcExpression): Int = expr match
+    case BinaryExpression(_, op, _, _) => precedence(op)
+    case _                             => Int.MaxValue
+  def precedence(op: BinaryExpressionOperator): Int =
+    import BinaryExpressionOperator.*
+    op match
+      case Add | Sub       => 1
+      case Mul | Div | Mod => 2
 
   def binExprOpRuleWithForm(
     form: BinaryExpressionForm,
@@ -821,10 +857,14 @@ class Stringifier(detail: Boolean, location: Boolean) {
           given Rule[List[Expression]] = listNamedSepRule("both ", "and")
           app >> ls
         }
+        // e.g., `the first two code units of _S_ are ...`
+        val singular = ls match
+          case List(PartialCodeUnitsExpression(_, Some(_), _)) => false
+          case _                                               => single
         rs match {
-          case r :: Nil => app >> isStr(neg, single) >> r
+          case r :: Nil => app >> isStr(neg, singular) >> r
           case _ =>
-            app >> isStr(false, single)
+            app >> isStr(false, singular)
             if (neg) {
               given Rule[List[Expression]] =
                 listNamedSepRule(namedSep = "nor")

@@ -40,6 +40,7 @@ case class SubstringExpression(
   expr: Expression,
   from: Expression,
   to: Option[Expression],
+  index: Boolean = false, // `from index _i_`
 ) extends Expression
 
 // repeat expressions
@@ -74,6 +75,22 @@ enum CodeUnitsExpressionForm:
   case Elements
   // the String value whose code units are the elements of the List _L_
   case FromList
+
+// parts of code units of Strings
+// e.g., `the first code unit of _m_` (a single code unit)
+// e.g., `the first _k_ - _f_ code units of _m_` (a String)
+case class PartialCodeUnitsExpression(
+  expr: Expression,
+  count: Option[Expression],
+  form: PartialCodeUnitsExpressionForm,
+) extends Expression
+enum PartialCodeUnitsExpressionForm:
+  case First, Last, Other, Remaining
+
+// decimal representations of integers as Strings
+// e.g., `the String value consisting of the digits of the decimal
+// representation of _n_ (in order, with no leading zeroes)`
+case class DecimalDigitsExpression(expr: Expression) extends Expression
 
 // trim expressions
 case class TrimExpression(
@@ -134,7 +151,10 @@ case class CodeUnitAtExpression(base: Expression, index: Expression)
   extends Expression
 
 // string value
-case class StringExpression(expr: Expression) extends Expression
+case class StringExpression(
+  expr: Expression,
+  value: Boolean = true, // `the String value _x_` or `the String _x_`
+) extends Expression
 
 // not yet supported expressions
 case class YetExpression(str: String, block: Option[Block]) extends Expression

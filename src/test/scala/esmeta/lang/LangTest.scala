@@ -197,6 +197,7 @@ object LangTest {
   lazy val lengthExpr = LengthExpression(refExpr)
   lazy val substrExpr = SubstringExpression(refExpr, refExpr, None)
   lazy val substrExprTo = SubstringExpression(refExpr, refExpr, Some(refExpr))
+  lazy val substrExprIndex = SubstringExpression(refExpr, refExpr, None, true)
   lazy val repeatCopiesExpr =
     RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Copies)
   lazy val repeatConsistingExpr = RepeatExpression(
@@ -216,6 +217,37 @@ object LangTest {
     CodeUnitsExpression(refExpr, CodeUnitsExpressionForm.Elements)
   lazy val codeUnitsFromListExpr =
     CodeUnitsExpression(refExpr, CodeUnitsExpressionForm.FromList)
+  lazy val firstCodeUnitExpr = PartialCodeUnitsExpression(
+    refExpr,
+    None,
+    PartialCodeUnitsExpressionForm.First,
+  )
+  lazy val lastCodeUnitExpr = PartialCodeUnitsExpression(
+    refExpr,
+    None,
+    PartialCodeUnitsExpressionForm.Last,
+  )
+  lazy val firstCodeUnitsExpr = PartialCodeUnitsExpression(
+    refExpr,
+    Some(subExpr),
+    PartialCodeUnitsExpressionForm.First,
+  )
+  lazy val firstTwoCodeUnitsExpr = PartialCodeUnitsExpression(
+    refExpr,
+    Some(DecimalMathValueLiteral(2)),
+    PartialCodeUnitsExpressionForm.First,
+  )
+  lazy val otherCodeUnitsExpr = PartialCodeUnitsExpression(
+    refExpr,
+    Some(refExpr),
+    PartialCodeUnitsExpressionForm.Other,
+  )
+  lazy val remainingCodeUnitsExpr = PartialCodeUnitsExpression(
+    refExpr,
+    Some(refExpr),
+    PartialCodeUnitsExpressionForm.Remaining,
+  )
+  lazy val decimalDigitsExpr = DecimalDigitsExpression(refExpr)
   lazy val trim = TrimExpression(refExpr, T, T)
   lazy val trimStart = TrimExpression(refExpr, T, F)
   lazy val trimEnd = TrimExpression(refExpr, F, T)
@@ -301,6 +333,7 @@ object LangTest {
   lazy val codeUnitAtExpr =
     CodeUnitAtExpression(refExpr, refExpr)
   lazy val strValueExpr = StringExpression(refExpr)
+  lazy val strExpr = StringExpression(refExpr, false)
   lazy val yetExpr = YetExpression("Not yet supported:", Some(stepBlock))
 
   // algorithm calcualation expressions
@@ -585,6 +618,8 @@ object LangTest {
   lazy val isCond = IsAreCondition(List(refExpr), F, List(lengthExpr))
   lazy val areCond =
     IsAreCondition(List(refExpr, refExpr), T, List(trueLit))
+  lazy val areEitherCond =
+    IsAreCondition(List(firstTwoCodeUnitsExpr), F, List(trueLit, falseLit))
   lazy val isEitherCond =
     IsAreCondition(List(refExpr), F, List(trueLit, falseLit))
   lazy val isNeitherCond =

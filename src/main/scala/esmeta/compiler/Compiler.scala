@@ -623,7 +623,7 @@ class Compiler(
         val (x, xExpr) = fb.newTIdWithExpr
         fb.addInst(IAssign(x, compile(fb, expr)))
         ESizeOf(xExpr)
-      case SubstringExpression(expr, from, to) =>
+      case SubstringExpression(expr, from, to, _) =>
         ESubstring(
           compile(fb, expr),
           compile(fb, from),
@@ -681,6 +681,21 @@ class Compiler(
           ),
         )
         rExpr
+      case PartialCodeUnitsExpression(expr, count, form) =>
+        import PartialCodeUnitsExpressionForm.*
+        val x = getRef(fb, compile(fb, expr))
+        lazy val last = EBinary(BOp.Sub, ESizeOf(ERef(x)), one)
+        (form, count.map(compile(fb, _))) match
+          // a single code unit
+          case (First, None) => toERef(x, zero)
+          case (Last, None)  => toERef(x, last)
+          // a String consisting of the first or last _n_ code units
+          case (First, Some(n)) => ESubstring(ERef(x), zero, Some(n))
+          case (_, Some(n)) =>
+            ESubstring(ERef(x), EBinary(BOp.Sub, ESizeOf(ERef(x)), n), None)
+          case _ => EYet(expr.toString)
+      case DecimalDigitsExpression(expr) =>
+        EConvert(COp.ToStr(None), compile(fb, expr))
       case TrimExpression(expr, leading, trailing) =>
         (leading, trailing) match {
           case (false, false) => compile(fb, expr)
@@ -870,9 +885,9 @@ class Compiler(
       case CodeUnitAtExpression(base, index) =>
         toERef(fb, compile(fb, base), compile(fb, index))
       // a String consisting solely of a code unit
-      case StringExpression(lit: HexLiteral) =>
+      case StringExpression(lit: HexLiteral, _) =>
         EVariadic(VOp.Concat, List(ECodeUnit(lit.hex.toChar)))
-      case StringExpression(expr) =>
+      case StringExpression(expr, _) =>
         compile(fb, expr)
       case lit: Literal => compile(fb, lit)
       case MetaExpression(name, _) =>

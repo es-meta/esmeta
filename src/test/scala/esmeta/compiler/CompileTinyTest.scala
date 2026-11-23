@@ -345,6 +345,7 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       lengthExpr -> "let x = (sizeof x)",
       substrExpr -> "let x = (substring x x)",
       substrExprTo -> "let x = (substring x x x)",
+      substrExprIndex -> "let x = (substring x x)",
       // -----------------------------------------------------------------------
       repeatCopiesExpr ->
       """%0 = (concat x)
@@ -419,6 +420,13 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |  %2 = (+ %2 1)
       |}
       |let x = %1""".stripMargin,
+      firstCodeUnitExpr -> "let x = x[0]",
+      decimalDigitsExpr -> "let x = ([str] x)",
+      lastCodeUnitExpr -> "let x = x[(- (sizeof x) 1)]",
+      firstCodeUnitsExpr -> "let x = (substring x 0 (- x x))",
+      firstTwoCodeUnitsExpr -> "let x = (substring x 0 2)",
+      otherCodeUnitsExpr -> "let x = (substring x (- (sizeof x) x))",
+      remainingCodeUnitsExpr -> "let x = (substring x (- (sizeof x) x))",
       // -----------------------------------------------------------------------
       trim -> "let x = (trim (trim > x) <)",
       trimStart -> "let x = (trim > x)",
@@ -494,6 +502,7 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       // -----------------------------------------------------------------------
       codeUnitAtExpr -> "let x = x[x]",
       strValueExpr -> "let x = x",
+      strExpr -> "let x = x",
       yetExpr ->
       """let x = (yet "Not yet supported:\n  1. Let _x_ be _x_.\n  1. [id=\"x,y,z\",some-name] Let _x_ be _x_.\n  1. Let _x_ be _x_.")""",
     )
@@ -722,6 +731,8 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       isCond -> "assert (= x (sizeof x))",
       areCond -> "assert (&& (! (= x true)) (! (= x true)))",
       isEitherCond -> "assert (|| (= x true) (= x false))",
+      areEitherCond ->
+      "assert (|| (= (substring x 0 2) true) (= (substring x 0 2) false))",
       isNeitherCond -> "assert (! (|| (= x true) (= x false)))",
       binaryCondLt -> "assert (< x (+ x x))",
       inclusiveIntervalCondShort -> "assert (! (|| (< x 2) (< 32 x)))",
