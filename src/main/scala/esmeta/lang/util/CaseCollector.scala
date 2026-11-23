@@ -210,6 +210,15 @@ class CaseCollector extends UnitWalker {
           case Occurrences => "{{ expr }} occurrences of {{ expr }}"
           case Truncated =>
             "the String value consisting of repeated concatenations of {{ expr }} truncated to length {{ expr }}"
+      case CodeUnitsExpression(_, form) =>
+        import CodeUnitsExpressionForm.*
+        form match
+          case Sequence =>
+            "a List consisting of the sequence of code units that are the elements of {{ expr }}"
+          case Elements =>
+            "a List whose elements are the code units that are the elements of {{ expr }}"
+          case FromList =>
+            "the String value whose code units are the elements of the List {{ expr }}"
       case TrimExpression(expr, leading, trailing) =>
         val str = (leading, trailing) match
           case (true, true)   => "both leading and trailing"

@@ -61,6 +61,20 @@ enum RepeatExpressionForm:
   // to length _n_
   case Truncated
 
+// conversions between Strings and Lists of code units
+case class CodeUnitsExpression(
+  expr: Expression,
+  form: CodeUnitsExpressionForm,
+) extends Expression
+enum CodeUnitsExpressionForm:
+  // a List consisting of the sequence of code units that are the elements of
+  // _S_
+  case Sequence
+  // a List whose elements are the code units that are the elements of _S_
+  case Elements
+  // the String value whose code units are the elements of the List _L_
+  case FromList
+
 // trim expressions
 case class TrimExpression(
   expr: Expression,

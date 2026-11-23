@@ -392,6 +392,33 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |%2 = ""
       |while (&& (< 0 (sizeof %0)) (< (sizeof %2) %1)) %2 = (concat %2 %0)
       |let x = (substring %2 0 %1)""".stripMargin,
+      codeUnitsSequenceExpr ->
+      """%0 = x
+      |%1 = (list [])
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  push %1 < (substring %0 %2 (+ %2 1))
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      codeUnitsElementsExpr ->
+      """%0 = x
+      |%1 = (list [])
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  push %1 < (substring %0 %2 (+ %2 1))
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      codeUnitsFromListExpr ->
+      """%0 = x
+      |%1 = ""
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  %1 = (concat %1 %0[%2])
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
       // -----------------------------------------------------------------------
       trim -> "let x = (trim (trim > x) <)",
       trimStart -> "let x = (trim > x)",

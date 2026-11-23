@@ -210,6 +210,12 @@ object LangTest {
     RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Occurrences)
   lazy val repeatTruncatedExpr =
     RepeatExpression(refExpr, refExpr, RepeatExpressionForm.Truncated)
+  lazy val codeUnitsSequenceExpr =
+    CodeUnitsExpression(refExpr, CodeUnitsExpressionForm.Sequence)
+  lazy val codeUnitsElementsExpr =
+    CodeUnitsExpression(refExpr, CodeUnitsExpressionForm.Elements)
+  lazy val codeUnitsFromListExpr =
+    CodeUnitsExpression(refExpr, CodeUnitsExpressionForm.FromList)
   lazy val trim = TrimExpression(refExpr, T, T)
   lazy val trimStart = TrimExpression(refExpr, T, F)
   lazy val trimEnd = TrimExpression(refExpr, F, T)

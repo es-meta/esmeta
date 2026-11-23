@@ -386,6 +386,7 @@ trait Parsers extends IndentParsers {
     lengthExpr |
     substrExpr |
     repeatExpr |
+    codeUnitsExpr |
     trimExpr |
     numberOfExpr |
     sourceTextExpr |
@@ -483,6 +484,17 @@ trait Parsers extends IndentParsers {
     } | ("the String value containing" ~> occurrences) ^^ {
       case n ~ e => RepeatExpression(e, n, Containing)
     } | occurrences ^^ { case n ~ e => RepeatExpression(e, n, Occurrences) }
+
+  // conversions between Strings and Lists of code units
+  lazy val codeUnitsExpr: PL[CodeUnitsExpression] =
+    import CodeUnitsExpressionForm.*
+    lazy val elems = "code units that are the elements of" ~> expr
+    ("a List consisting of the sequence of" ~> elems) ^^ {
+      CodeUnitsExpression(_, Sequence)
+    } | ("a List whose elements are the" ~> elems) ^^ {
+      CodeUnitsExpression(_, Elements)
+    } | ("the String value whose code units are the elements of the List" ~>
+    expr) ^^ { CodeUnitsExpression(_, FromList) }
 
   lazy val substrExpr: PL[SubstringExpression] =
     ("the substring of" ~> expr) ~
@@ -1575,7 +1587,8 @@ trait Parsers extends IndentParsers {
     val post = opt {
       note ^^ { "NOTE: " + _ } |
       "\\(.*\\)".r |
-      "This may be.*".r
+      "This may be.*".r |
+      "If .* is returned\\.".r
     } ^^ { _.getOrElse("") }
     pre ~ ("." <~ upper | ";") ~ post ^^ {
       case pre ~ punct ~ post =>

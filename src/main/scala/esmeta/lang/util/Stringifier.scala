@@ -364,6 +364,16 @@ class Stringifier(detail: Boolean, location: Boolean) {
           case Truncated =>
             app >> "the String value consisting of repeated concatenations of "
             app >> expr >> " truncated to length " >> count
+      case CodeUnitsExpression(expr, form) =>
+        import CodeUnitsExpressionForm.*
+        val elems = "code units that are the elements of "
+        form match
+          case Sequence =>
+            app >> "a List consisting of the sequence of " >> elems
+          case Elements => app >> "a List whose elements are the " >> elems
+          case FromList =>
+            app >> "the String value whose code units are the elements of the List "
+        app >> expr
       case TrimExpression(expr, leading, trailing) =>
         app >> "the String value that is a copy of " >> expr >> " with "
         app >> ((leading, trailing) match

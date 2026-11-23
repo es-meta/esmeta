@@ -660,6 +660,27 @@ class Compiler(
             ),
           )
           rExpr
+      case CodeUnitsExpression(expr, form) =>
+        // code units are represented as Strings of length 1 in Lists because
+        // they are used as ECMAScript language values (e.g., `String.prototype.split`)
+        val fromList = form == CodeUnitsExpressionForm.FromList
+        val (x, xExpr) = fb.newTIdWithExpr
+        val (r, rExpr) = fb.newTIdWithExpr
+        val (i, iExpr) = fb.newTIdWithExpr
+        val next =
+          if (fromList)
+            IAssign(r, EVariadic(VOp.Concat, List(rExpr, toERef(x, iExpr))))
+          else IPush(ESubstring(xExpr, iExpr, Some(inc(iExpr))), rExpr, false)
+        fb.addInst(
+          IAssign(x, compile(fb, expr)),
+          IAssign(r, if (fromList) EStr("") else EList(Nil)),
+          IAssign(i, zero),
+          IWhile(
+            lessThan(iExpr, ESizeOf(xExpr)),
+            ISeq(List(next, IAssign(i, inc(iExpr)))),
+          ),
+        )
+        rExpr
       case TrimExpression(expr, leading, trailing) =>
         (leading, trailing) match {
           case (false, false) => compile(fb, expr)

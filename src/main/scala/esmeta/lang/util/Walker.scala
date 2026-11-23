@@ -179,6 +179,8 @@ trait Walker extends BasicWalker {
       SubstringExpression(walk(expr), walk(from), walkOpt(to, walk))
     case RepeatExpression(expr, count, form) =>
       RepeatExpression(walk(expr), walk(count), form)
+    case CodeUnitsExpression(expr, form) =>
+      CodeUnitsExpression(walk(expr), form)
     case TrimExpression(expr, leading, trailing) =>
       TrimExpression(walk(expr), walk(leading), walk(trailing))
     case NumberOfExpression(name, pre, expr, exclude) =>

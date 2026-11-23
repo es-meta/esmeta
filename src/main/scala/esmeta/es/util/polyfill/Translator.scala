@@ -359,6 +359,10 @@ class Translator(spec: Spec) {
       if (form == RepeatExpressionForm.Truncated)
         s"$s.repeat(Math.ceil($n / $s.length)).slice(0, $n)"
       else s"$s.repeat($n)"
+    case CodeUnitsExpression(expr, form) =>
+      if (form == CodeUnitsExpressionForm.FromList)
+        s"${compile(pb, expr)}.join(\"\")"
+      else s"${compile(pb, expr)}.split(\"\")"
     case TrimExpression(expr, leading, trailing) =>
       s"${pb.use(Dep.Internal("Trim"))}(${compile(pb, expr)}, $leading, $trailing)"
     case NumberOfExpression(_, _, ReferenceExpression(ref), _) =>
