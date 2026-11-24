@@ -1133,6 +1133,7 @@ GetOwnPropertyKeys
 GetPromiseResolve
 GetSetRecord
 GetStringIndex
+GetSubstitution
 GetSuperBase
 GetSuperConstructor
 GetTemplateObject
@@ -1514,10 +1515,12 @@ INTRINSICS.String.prototype.match
 INTRINSICS.String.prototype.matchAll
 INTRINSICS.String.prototype.padEnd
 INTRINSICS.String.prototype.padStart
+INTRINSICS.String.prototype.repeat
 INTRINSICS.String.prototype.replace
 INTRINSICS.String.prototype.replaceAll
 INTRINSICS.String.prototype.search
 INTRINSICS.String.prototype.slice
+INTRINSICS.String.prototype.split
 INTRINSICS.String.prototype.startsWith
 INTRINSICS.String.prototype.substring
 INTRINSICS.String.prototype.toString
@@ -1609,6 +1612,7 @@ INTRINSICS.get:Map[%Symbol.species%]
 INTRINSICS.get:Object.prototype.__proto__
 INTRINSICS.get:Promise[%Symbol.species%]
 INTRINSICS.get:RegExp.prototype.dotAll
+INTRINSICS.get:RegExp.prototype.flags
 INTRINSICS.get:RegExp.prototype.global
 INTRINSICS.get:RegExp.prototype.hasIndices
 INTRINSICS.get:RegExp.prototype.ignoreCase
@@ -1633,6 +1637,7 @@ INTRINSICS.get:TypedArray.prototype[%Symbol.toStringTag%]
 INTRINSICS.get:TypedArray[%Symbol.species%]
 INTRINSICS.isFinite
 INTRINSICS.isNaN
+INTRINSICS.parseInt
 INTRINSICS.print
 INTRINSICS.set:Iterator.prototype.constructor
 INTRINSICS.set:Iterator.prototype[%Symbol.toStringTag%]
@@ -2494,6 +2499,7 @@ StringNumericLiteral[1,0].StringNumericValue
 StringNumericLiteral[1,1].StringNumericValue
 StringNumericLiteral[1,2].StringNumericValue
 StringNumericLiteral[1,3].StringNumericValue
+StringPad
 StringPaddingBuiltinsImpl
 StringToBigInt
 StringToCodePoints
@@ -2693,5 +2699,6 @@ __HAS_DUPLICATE__
 __IS_ARRAY_INDEX__
 __NEW_ERROR_OBJ__
 __NEW_OBJ__
+__RADIX_DIGIT_VALUE__
 __REMOVE_ELEM__
 msFromTime

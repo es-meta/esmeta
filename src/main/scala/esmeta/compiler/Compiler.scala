@@ -704,7 +704,6 @@ class Compiler(
         val (n, nExpr) = fb.newTIdWithExpr
         val (i, iExpr) = fb.newTIdWithExpr
         val (d, dExpr) = fb.newTIdWithExpr
-        def setDigit(offset: Int) = IAssign(d, sub(dExpr, EMath(offset)))
         fb.addInst(
           IAssign(r, compile(fb, radix)),
           IAssign(n, zero),
@@ -713,17 +712,7 @@ class Compiler(
             lessThan(iExpr, ESizeOf(ERef(z))),
             ISeq(
               List(
-                IAssign(d, EConvert(COp.ToMath, toERef(z, iExpr))),
-                // `0`-`9`, `A`-`Z`, and `a`-`z`
-                IIf(
-                  lessThan(dExpr, EMath('9'.toInt + 1)),
-                  setDigit('0'.toInt),
-                  IIf(
-                    lessThan(dExpr, EMath('Z'.toInt + 1)),
-                    setDigit('A'.toInt - 10),
-                    setDigit('a'.toInt - 10),
-                  ),
-                ),
+                ICall(d, AUX_RADIX_DIGIT_VALUE, List(toERef(z, iExpr))),
                 IAssign(n, add(mul(nExpr, rExpr), dExpr)),
                 IAssign(i, inc(iExpr)),
               ),
@@ -1194,18 +1183,28 @@ class Compiler(
             val s = getRef(fb, l)
             val (r, rExpr) = fb.newTIdWithExpr
             val (i, iExpr) = fb.newTIdWithExpr
-            val isDigit =
-              isRadixDigit(EConvert(COp.ToMath, toERef(s, iExpr)), rExpr)
+            val (d, dExpr) = fb.newTIdWithExpr
+            val (found, foundExpr) = fb.newTIdWithExpr
             fb.addInst(
               IAssign(r, compile(fb, radix)),
               IAssign(i, zero),
+              IAssign(found, F),
               IWhile(
-                and(lessThan(iExpr, ESizeOf(ERef(s))), isDigit),
-                IAssign(i, inc(iExpr)),
+                and(not(foundExpr), lessThan(iExpr, ESizeOf(ERef(s)))),
+                ISeq(
+                  List(
+                    ICall(d, AUX_RADIX_DIGIT_VALUE, List(toERef(s, iExpr))),
+                    IIf(
+                      lessThan(dExpr, rExpr),
+                      IAssign(i, inc(iExpr)),
+                      IAssign(found, T),
+                    ),
+                  ),
+                ),
               ),
             )
             fb.firstSuchIndex = Some(iExpr)
-            lessThan(iExpr, ESizeOf(ERef(s)))
+            foundExpr
         if (neg) not(e) else e
       case StartsWithCondition(expr, prefix, minDigits) =>
         val s = compile(fb, expr)
@@ -1402,17 +1401,6 @@ class Compiler(
   inline def lessThan(l: Expr, r: Expr) = EBinary(BOp.Lt, l, r)
   inline def inc(e: Expr) = add(e, one)
   inline def mul(l: Expr, r: Expr) = EBinary(BOp.Mul, l, r)
-
-  /** check whether a numeric code unit value is a radix-_r_ digit */
-  def isRadixDigit(m: Expr, r: Expr): Expr =
-    def inRange(lo: Char, len: Expr) =
-      and(
-        not(lessThan(m, EMath(lo.toInt))),
-        lessThan(m, add(EMath(lo.toInt), len)),
-      )
-    val decLen = EVariadic(VOp.Min, List(r, EMath(10)))
-    val alphaLen = sub(r, EMath(10))
-    or(inRange('0', decLen), or(inRange('a', alphaLen), inRange('A', alphaLen)))
   inline def dec(e: Expr) = sub(e, one)
   inline def add(l: Expr, r: Expr) = EBinary(BOp.Add, l, r)
   inline def sub(l: Expr, r: Expr) = EBinary(BOp.Sub, l, r)

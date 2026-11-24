@@ -115,6 +115,7 @@ def AUX_HAS_DUPLICATE = getAux("HAS_DUPLICATE")
 def AUX_IS_ARRAY_INDEX = getAux("IS_ARRAY_INDEX")
 def AUX_NEW_ERROR_OBJ = getAux("NEW_ERROR_OBJ")
 def AUX_NEW_OBJ = getAux("NEW_OBJ")
+def AUX_RADIX_DIGIT_VALUE = getAux("RADIX_DIGIT_VALUE")
 def AUX_REMOVE_ELEM = getAux("REMOVE_ELEM")
 
 // -----------------------------------------------------------------------------

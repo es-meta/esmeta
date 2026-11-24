@@ -429,10 +429,7 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |%1 = 0
       |%2 = 0
       |while (< %2 (sizeof x)) {
-      |  %3 = ([math] x[%2])
-      |  if (< %3 58) %3 = (- %3 48)
-      |  else if (< %3 91) %3 = (- %3 55)
-      |  else %3 = (- %3 87)
+      |  call %3 = clo<"__RADIX_DIGIT_VALUE__">(x[%2])
       |  %1 = (+ (* %1 %0) %3)
       |  %2 = (+ %2 1)
       |}
@@ -771,8 +768,13 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       containsNonRadixDigitCond ->
       """%0 = x
       |%1 = 0
-      |while (&& (< %1 (sizeof x)) (|| (&& (! (< ([math] x[%1]) 48)) (< ([math] x[%1]) (+ 48 (min %0 10)))) (|| (&& (! (< ([math] x[%1]) 97)) (< ([math] x[%1]) (+ 97 (- %0 10)))) (&& (! (< ([math] x[%1]) 65)) (< ([math] x[%1]) (+ 65 (- %0 10))))))) %1 = (+ %1 1)
-      |assert (< %1 (sizeof x))""".stripMargin,
+      |%3 = false
+      |while (&& (! %3) (< %1 (sizeof x))) {
+      |  call %2 = clo<"__RADIX_DIGIT_VALUE__">(x[%1])
+      |  if (< %2 %0) %1 = (+ %1 1)
+      |  else %3 = true
+      |}
+      |assert %3""".stripMargin,
       containsSuchThatCond ->
       """%0 = x
       |%1 = 0
