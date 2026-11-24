@@ -374,6 +374,9 @@ class Translator(spec: Spec) {
         case _                => unsupported(expr, expr)
     case DecimalDigitsExpression(expr) =>
       s"BigInt(${compile(pb, expr)}).toString()"
+    case RadixIntegerExpression(expr, radix) =>
+      s"parseInt(${compile(pb, expr)}, ${compile(pb, radix)})"
+    case _: FirstSuchIndexExpression => unsupported(expr)
     case TrimExpression(expr, leading, trailing) =>
       s"${pb.use(Dep.Internal("Trim"))}(${compile(pb, expr)}, $leading, $trailing)"
     case NumberOfExpression(_, _, ReferenceExpression(ref), _) =>

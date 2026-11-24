@@ -183,6 +183,10 @@ trait Walker extends BasicWalker {
       CodeUnitsExpression(walk(expr), form)
     case DecimalDigitsExpression(expr) =>
       DecimalDigitsExpression(walk(expr))
+    case FirstSuchIndexExpression(expr) =>
+      FirstSuchIndexExpression(walk(expr))
+    case RadixIntegerExpression(expr, radix) =>
+      RadixIntegerExpression(walk(expr), walk(radix))
     case PartialCodeUnitsExpression(expr, count, form) =>
       PartialCodeUnitsExpression(walk(expr), walkOpt(count, walk), form)
     case TrimExpression(expr, leading, trailing) =>
@@ -371,6 +375,7 @@ trait Walker extends BasicWalker {
         WhoseField(walkOpt(tyOpt, walk), fieldName, walk(expr))
       case SuchThat(tyOpt, x, cond) =>
         SuchThat(walkOpt(tyOpt, walk), walk(x), walk(cond))
+      case NonRadixDigit(radix) => NonRadixDigit(walk(radix))
 
   def walk(op: CompoundConditionOperator): CompoundConditionOperator = op
 

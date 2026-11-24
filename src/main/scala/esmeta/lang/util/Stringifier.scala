@@ -387,6 +387,13 @@ class Stringifier(detail: Boolean, location: Boolean) {
       case DecimalDigitsExpression(expr) =>
         app >> "the String value consisting of the digits of the decimal representation of " >> expr
         app >> " (in order, with no leading zeroes)"
+      case FirstSuchIndexExpression(expr) =>
+        app >> "the index within " >> expr >> " of the first such code unit"
+      case RadixIntegerExpression(expr, radix) =>
+        app >> "the integer value that is represented by " >> expr
+        app >> " in radix-" >> radix >> " notation, using the letters "
+        app >> "<b>A</b> through <b>Z</b> and <b>a</b> through <b>z</b> "
+        app >> "for digits with values 10 through 35"
       case TrimExpression(expr, leading, trailing) =>
         app >> "the String value that is a copy of " >> expr >> " with "
         app >> ((leading, trailing) match
@@ -993,6 +1000,8 @@ class Stringifier(detail: Boolean, location: Boolean) {
           app >> tyOpt >> " whose [[" >> field >> "]] is " >> expr
         case SuchThat(tyOpt, x, cond) =>
           app >> tyOpt >> " " >> x >> " such that " >> cond
+        case NonRadixDigit(radix) =>
+          app >> "a code unit that is not a radix-" >> radix >> " digit"
     }
 
   // operators for compound conditions

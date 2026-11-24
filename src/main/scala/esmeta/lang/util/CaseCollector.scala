@@ -227,6 +227,10 @@ class CaseCollector extends UnitWalker {
         )
       case DecimalDigitsExpression(_) =>
         "the String value consisting of the digits of the decimal representation of {{ expr }} (in order, with no leading zeroes)"
+      case FirstSuchIndexExpression(_) =>
+        "the index within {{ expr }} of the first such code unit"
+      case RadixIntegerExpression(_, _) =>
+        "the integer value that is represented by {{ expr }} in radix-{{ expr }} notation, ..."
       case TrimExpression(expr, leading, trailing) =>
         val str = (leading, trailing) match
           case (true, true)   => "both leading and trailing"

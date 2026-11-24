@@ -389,6 +389,8 @@ trait Parsers extends IndentParsers {
     codeUnitsExpr |
     partialCodeUnitsExpr |
     decimalDigitsExpr |
+    firstSuchIndexExpr |
+    radixIntegerExpr |
     trimExpr |
     numberOfExpr |
     sourceTextExpr |
@@ -519,6 +521,22 @@ trait Parsers extends IndentParsers {
     expr <~ "(in order, with no leading zeroes)") ^^ {
       DecimalDigitsExpression(_)
     }
+
+  // the index of the first code unit satisfying the `contains` condition
+  lazy val firstSuchIndexExpr: PL[FirstSuchIndexExpression] =
+    ("the index within" ~> expr <~ "of the first such code unit") ^^ {
+      FirstSuchIndexExpression(_)
+    }
+
+  // integers represented by Strings in radix-_R_ notation
+  lazy val radixIntegerExpr: PL[RadixIntegerExpression] =
+    ("the integer value that is represented by" ~> expr) ~
+    ("in radix-" ~> expr <~ "notation," ~ radixLetters) ^^ {
+      case e ~ r => RadixIntegerExpression(e, r)
+    }
+  lazy val radixLetters: Parser[String] =
+    "using the letters <b>A</b> through <b>Z</b> and <b>a</b> through " +
+    "<b>z</b> for digits with values 10 through 35"
 
   lazy val substrExpr: PL[SubstringExpression] =
     ("the substring of" ~> expr) ~
@@ -1256,11 +1274,16 @@ trait Parsers extends IndentParsers {
       ("[[" ~> word <~ "]]") ~
       ("is" ~> expr)
     } ^^ { case t ~ f ~ e => WhoseField(t, f, e) }
+    lazy val nonRadixDigitTarget =
+      ("a code unit that is not a radix-" ~> expr <~ "digit") ^^ {
+        NonRadixDigit(_)
+      }
     lazy val suchThatTarget = {
       targetType ~
       variable ~
       ("such that" ~> cond)
     } ^^ { case t ~ x ~ c => SuchThat(t, x, c) }
+    nonRadixDigitTarget |||
     suchThatTarget |||
     whoseFieldTarget |||
     exprTarget

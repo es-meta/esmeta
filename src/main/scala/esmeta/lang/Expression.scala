@@ -92,6 +92,17 @@ enum PartialCodeUnitsExpressionForm:
 // representation of _n_ (in order, with no leading zeroes)`
 case class DecimalDigitsExpression(expr: Expression) extends Expression
 
+// the index of the first code unit satisfying the most recent `contains`
+// condition (e.g., `the index within _S_ of the first such code unit`)
+case class FirstSuchIndexExpression(expr: Expression) extends Expression
+
+// integers represented by Strings in radix-_R_ notation
+// e.g., `the integer value that is represented by _Z_ in radix-_R_
+// notation, using the letters <b>A</b> through <b>Z</b> and <b>a</b> through
+// <b>z</b> for digits with values 10 through 35`
+case class RadixIntegerExpression(expr: Expression, radix: Expression)
+  extends Expression
+
 // trim expressions
 case class TrimExpression(
   expr: Expression,

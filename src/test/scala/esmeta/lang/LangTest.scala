@@ -248,6 +248,8 @@ object LangTest {
     PartialCodeUnitsExpressionForm.Remaining,
   )
   lazy val decimalDigitsExpr = DecimalDigitsExpression(refExpr)
+  lazy val firstSuchIndexExpr = FirstSuchIndexExpression(refExpr)
+  lazy val radixIntegerExpr = RadixIntegerExpression(refExpr, refExpr)
   lazy val trim = TrimExpression(refExpr, T, T)
   lazy val trimStart = TrimExpression(refExpr, T, F)
   lazy val trimEnd = TrimExpression(refExpr, F, T)
@@ -657,6 +659,11 @@ object LangTest {
     refExpr,
     F,
     ContainsConditionTarget.SuchThat(Some(ty), x, isCond),
+  )
+  lazy val containsNonRadixDigitCond = ContainsCondition(
+    refExpr,
+    F,
+    ContainsConditionTarget.NonRadixDigit(refExpr),
   )
   lazy val startsWithCond = StartsWithCondition(refExpr, str)
   lazy val startsWithDigitsCond = StartsWithCondition(refExpr, str, Some(1))

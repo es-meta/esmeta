@@ -421,6 +421,22 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |}
       |let x = %1""".stripMargin,
       firstCodeUnitExpr -> "let x = x[0]",
+      // without a preceding `contains` condition
+      firstSuchIndexExpr ->
+      "let x = (yet \"the index within _x_ of the first such code unit\")",
+      radixIntegerExpr ->
+      """%0 = x
+      |%1 = 0
+      |%2 = 0
+      |while (< %2 (sizeof x)) {
+      |  %3 = ([math] x[%2])
+      |  if (< %3 58) %3 = (- %3 48)
+      |  else if (< %3 91) %3 = (- %3 55)
+      |  else %3 = (- %3 87)
+      |  %1 = (+ (* %1 %0) %3)
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
       decimalDigitsExpr -> "let x = ([str] x)",
       lastCodeUnitExpr -> "let x = x[(- (sizeof x) 1)]",
       firstCodeUnitsExpr -> "let x = (substring x 0 (- x x))",
@@ -752,6 +768,11 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |}
       |assert %3""".stripMargin,
       // -----------------------------------------------------------------------
+      containsNonRadixDigitCond ->
+      """%0 = x
+      |%1 = 0
+      |while (&& (< %1 (sizeof x)) (|| (&& (! (< ([math] x[%1]) 48)) (< ([math] x[%1]) (+ 48 (min %0 10)))) (|| (&& (! (< ([math] x[%1]) 97)) (< ([math] x[%1]) (+ 97 (- %0 10)))) (&& (! (< ([math] x[%1]) 65)) (< ([math] x[%1]) (+ 65 (- %0 10))))))) %1 = (+ %1 1)
+      |assert (< %1 (sizeof x))""".stripMargin,
       containsSuchThatCond ->
       """%0 = x
       |%1 = 0

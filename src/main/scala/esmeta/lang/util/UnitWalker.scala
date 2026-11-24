@@ -149,6 +149,10 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case DecimalDigitsExpression(expr) =>
       walk(expr)
+    case FirstSuchIndexExpression(expr) =>
+      walk(expr)
+    case RadixIntegerExpression(expr, radix) =>
+      walk(expr); walk(radix)
     case PartialCodeUnitsExpression(expr, count, _) =>
       walk(expr); walkOpt(count, walk)
     case TrimExpression(expr, leading, trailing) =>
@@ -307,6 +311,7 @@ trait UnitWalker extends BasicUnitWalker {
         walkOpt(tyOpt, walk); walk(expr)
       case SuchThat(tyOpt, x, cond) =>
         walkOpt(tyOpt, walk); walk(x); walk(cond)
+      case NonRadixDigit(radix) => walk(radix)
 
   def walk(op: CompoundConditionOperator): Unit = {}
 

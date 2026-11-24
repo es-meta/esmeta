@@ -100,6 +100,8 @@ enum ContainsConditionTarget extends LangElem:
   case WhoseField(tyOpt: Option[Type], fieldName: String, expr: Expression)
   // `contains ... such that ...` condition
   case SuchThat(tyOpt: Option[Type], x: Variable, cond: Condition)
+  // `contains a code unit that is not a radix-_R_ digit` condition
+  case NonRadixDigit(radix: Expression)
 
 // `starts with` conditions
 // e.g., `_s_ starts with *"$$"*`
