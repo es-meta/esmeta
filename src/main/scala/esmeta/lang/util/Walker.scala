@@ -175,8 +175,20 @@ trait Walker extends BasicWalker {
       RecordExpression(walk(ty), newFields, form)
     case LengthExpression(expr) =>
       LengthExpression(walk(expr))
-    case SubstringExpression(expr, from, to) =>
-      SubstringExpression(walk(expr), walk(from), walkOpt(to, walk))
+    case SubstringExpression(expr, from, to, index) =>
+      SubstringExpression(walk(expr), walk(from), walkOpt(to, walk), index)
+    case RepeatExpression(expr, count, form) =>
+      RepeatExpression(walk(expr), walk(count), form)
+    case CodeUnitsExpression(expr, form) =>
+      CodeUnitsExpression(walk(expr), form)
+    case DecimalDigitsExpression(expr) =>
+      DecimalDigitsExpression(walk(expr))
+    case FirstSuchIndexExpression(expr) =>
+      FirstSuchIndexExpression(walk(expr))
+    case RadixIntegerExpression(expr, radix) =>
+      RadixIntegerExpression(walk(expr), walk(radix))
+    case PartialCodeUnitsExpression(expr, count, form) =>
+      PartialCodeUnitsExpression(walk(expr), walkOpt(count, walk), form)
     case TrimExpression(expr, leading, trailing) =>
       TrimExpression(walk(expr), walk(leading), walk(trailing))
     case NumberOfExpression(name, pre, expr, exclude) =>
@@ -221,8 +233,8 @@ trait Walker extends BasicWalker {
       SoleElementExpression(walk(expr))
     case CodeUnitAtExpression(base, index) =>
       CodeUnitAtExpression(walk(base), walk(index))
-    case StringExpression(expr) =>
-      StringExpression(walk(expr))
+    case StringExpression(expr, value) =>
+      StringExpression(walk(expr), value)
     case multi: MultilineExpression => walk(multi)
     case yet: YetExpression =>
       walk(yet)
@@ -342,6 +354,8 @@ trait Walker extends BasicWalker {
       )
     case ContainsCondition(list, neg, target) =>
       ContainsCondition(walk(list), walk(neg), walk(target))
+    case StartsWithCondition(expr, prefix, minDigits) =>
+      StartsWithCondition(walk(expr), walk(prefix), minDigits)
     case CompoundCondition(left, op, right) =>
       CompoundCondition(walk(left), walk(op), walk(right))
     case MetaCondition(name, v) => MetaCondition(name, v)
@@ -361,6 +375,7 @@ trait Walker extends BasicWalker {
         WhoseField(walkOpt(tyOpt, walk), fieldName, walk(expr))
       case SuchThat(tyOpt, x, cond) =>
         SuchThat(walkOpt(tyOpt, walk), walk(x), walk(cond))
+      case NonRadixDigit(radix) => NonRadixDigit(walk(radix))
 
   def walk(op: CompoundConditionOperator): CompoundConditionOperator = op
 

@@ -277,8 +277,11 @@ class Interpreter(
         case (Infinity(pos), ToNumber | ToApproxNumber) =>
           if (pos) NUMBER_POS_INF else NUMBER_NEG_INF
         case (Math(n), ToNumber | ToApproxNumber) => Number(n.toDouble)
-        case (Math(n), ToBigInt)                  => BigInt(n.toBigInt)
-        case (Math(n), ToMath)                    => Math(n)
+        case (Math(n), ToStr(radixOpt)) if n.isWhole =>
+          val radix = radixOpt.fold(10)(e => eval(e).asInt)
+          Str(n.toBigInt.toString(radix))
+        case (Math(n), ToBigInt) => BigInt(n.toBigInt)
+        case (Math(n), ToMath)   => Math(n)
         // string
         case (Str(s), ToNumber) => ESValueParser.str2number(s)
         case (Str(s), ToBigInt) => ESValueParser.str2bigint(s)

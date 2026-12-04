@@ -385,6 +385,12 @@ trait Parsers extends IndentParsers {
     recordExpr |
     lengthExpr |
     substrExpr |
+    repeatExpr |
+    codeUnitsExpr |
+    partialCodeUnitsExpr |
+    decimalDigitsExpr |
+    firstSuchIndexExpr |
+    radixIntegerExpr |
     trimExpr |
     numberOfExpr |
     sourceTextExpr |
@@ -467,10 +473,77 @@ trait Parsers extends IndentParsers {
     "the length of" ~> expr ^^ { LengthExpression(_) }
 
   // `substring of` expressions
+  // repeat expressions
+  lazy val repeatExpr: PL[RepeatExpression] =
+    import RepeatExpressionForm.*
+    lazy val occurrences = calcExpr ~ ("occurrences of" ~> expr)
+    ("the String value that is made from" ~> calcExpr) ~
+    ("copies of" ~> expr <~ "appended together") ^^ {
+      case n ~ e => RepeatExpression(e, n, Copies)
+    } | ("the String value consisting of repeated concatenations of" ~> expr) ~
+    ("truncated to length" ~> expr) ^^ {
+      case e ~ n => RepeatExpression(e, n, Truncated)
+    } | ("the String value consisting of" ~> occurrences) ^^ {
+      case n ~ e => RepeatExpression(e, n, Consisting)
+    } | ("the String value containing" ~> occurrences) ^^ {
+      case n ~ e => RepeatExpression(e, n, Containing)
+    } | occurrences ^^ { case n ~ e => RepeatExpression(e, n, Occurrences) }
+
+  // conversions between Strings and Lists of code units
+  lazy val codeUnitsExpr: PL[CodeUnitsExpression] =
+    import CodeUnitsExpressionForm.*
+    lazy val elems = "code units that are the elements of" ~> expr
+    ("a List consisting of the sequence of" ~> elems) ^^ {
+      CodeUnitsExpression(_, Sequence)
+    } | ("a List whose elements are the" ~> elems) ^^ {
+      CodeUnitsExpression(_, Elements)
+    } | ("the String value whose code units are the elements of the List" ~>
+    expr) ^^ { CodeUnitsExpression(_, FromList) }
+
+  // parts of code units of Strings
+  lazy val partialCodeUnitsExpr: PL[PartialCodeUnitsExpression] =
+    import PartialCodeUnitsExpressionForm.*
+    lazy val form: P[PartialCodeUnitsExpressionForm] =
+      "first" ^^^ First | "last" ^^^ Last |
+      "other" ^^^ Other | "remaining" ^^^ Remaining
+    lazy val count: P[Option[Expression]] =
+      "code unit of" ^^^ None |
+      ("two" ^^^ DecimalMathValueLiteral(2) | calcExpr) <~ "code units of" ^^ {
+        Some(_)
+      }
+    ("the" ~> form) ~ count ~ expr ^^ {
+      case f ~ n ~ e => PartialCodeUnitsExpression(e, n, f)
+    }
+
+  // decimal representations of integers as Strings
+  lazy val decimalDigitsExpr: PL[DecimalDigitsExpression] =
+    ("the String value consisting of the digits of the decimal representation of" ~>
+    expr <~ "(in order, with no leading zeroes)") ^^ {
+      DecimalDigitsExpression(_)
+    }
+
+  // the index of the first code unit satisfying the `contains` condition
+  lazy val firstSuchIndexExpr: PL[FirstSuchIndexExpression] =
+    ("the index within" ~> expr <~ "of the first such code unit") ^^ {
+      FirstSuchIndexExpression(_)
+    }
+
+  // integers represented by Strings in radix-_R_ notation
+  lazy val radixIntegerExpr: PL[RadixIntegerExpression] =
+    ("the integer value that is represented by" ~> expr) ~
+    ("in radix-" ~> expr <~ "notation," ~ radixLetters) ^^ {
+      case e ~ r => RadixIntegerExpression(e, r)
+    }
+  lazy val radixLetters: Parser[String] =
+    "using the letters <b>A</b> through <b>Z</b> and <b>a</b> through " +
+    "<b>z</b> for digits with values 10 through 35"
+
   lazy val substrExpr: PL[SubstringExpression] =
     ("the substring of" ~> expr) ~
-    ("from" ~> expr) ~
-    opt("to" ~> expr) ^^ { case e ~ f ~ t => SubstringExpression(e, f, t) }
+    ("from" ~> exists("index")) ~ expr ~
+    opt("to" ~> expr) ^^ {
+      case e ~ i ~ f ~ t => SubstringExpression(e, f, t, i)
+    }
 
   // trim expressions
   lazy val trimExpr: PL[TrimExpression] =
@@ -650,7 +723,8 @@ trait Parsers extends IndentParsers {
       "",
       StringLiteralForm.EmptyString,
     ) | // enum
-    strLiteral <~ opt("\\([^)]*\\)".r) |
+    // with an optional note with at most one level of nested parentheses
+    strLiteral <~ opt("\\((?:[^()]|\\([^()]*\\))*\\)".r) |
     fieldLiteral |
     errObjLiteral |
     "%Symbol." ~> word <~ "%" ^^ { SymbolLiteral(_) } |
@@ -964,7 +1038,8 @@ trait Parsers extends IndentParsers {
   // string expressions
   lazy val stringExpr: PL[StringExpression] =
     ("the String value consisting solely of" ~> hexLiteral |
-    "the String value" ~> expr) ^^ { StringExpression(_) }
+    "the String value" ~> expr) ^^ { StringExpression(_) } |
+    "the String" ~> refExpr ^^ { StringExpression(_, false) }
 
   // rarely used expressions
   lazy val specialExpr: PL[Expression] =
@@ -1040,6 +1115,7 @@ trait Parsers extends IndentParsers {
     extraCond |||
     specialCond |||
     containsCond |||
+    startsWithCond |||
     inclusiveIntervalCond |||
     binCond |||
     isAreCond |||
@@ -1142,7 +1218,10 @@ trait Parsers extends IndentParsers {
       (opt("both") ~> expr) ~ ("and" ~> expr) <~ guard("are") ^^ {
         case e0 ~ e1 => List(e0, e1)
       } |
-      expr <~ guard("is") ^^ { List(_) }
+      expr <~ guard("is") ^^ { List(_) } |
+      partialCodeUnitsExpr.filter(_.count.isDefined) <~ guard("are") ^^ {
+        List(_)
+      }
 
     lazy val neg: P[Boolean] = isNeg | areNeg
     lazy val right: P[Boolean ~ List[Expression]] = either(neg, expr)
@@ -1161,6 +1240,13 @@ trait Parsers extends IndentParsers {
       ">" ^^^ GreaterThan |
       "is the same sequence of code units as" ^^^ SameCodeUnits
     expr ~ op ~ expr ^^ { case l ~ o ~ r => BinaryCondition(l, o, r) }
+
+  // `starts with` conditions
+  lazy val startsWithCond: PL[StartsWithCondition] =
+    lazy val digits = "followed by" ~> int <~ "or more decimal digits"
+    (expr <~ "starts with") ~ expr ~ opt(digits) ^^ {
+      case e ~ p ~ d => StartsWithCondition(e, p, d)
+    }
 
   // inclusive interval conditions
   lazy val inclusiveIntervalCond: PL[InclusiveIntervalCondition] = {
@@ -1188,11 +1274,16 @@ trait Parsers extends IndentParsers {
       ("[[" ~> word <~ "]]") ~
       ("is" ~> expr)
     } ^^ { case t ~ f ~ e => WhoseField(t, f, e) }
+    lazy val nonRadixDigitTarget =
+      ("a code unit that is not a radix-" ~> expr <~ "digit") ^^ {
+        NonRadixDigit(_)
+      }
     lazy val suchThatTarget = {
       targetType ~
       variable ~
       ("such that" ~> cond)
     } ^^ { case t ~ x ~ c => SuchThat(t, x, c) }
+    nonRadixDigitTarget |||
     suchThatTarget |||
     whoseFieldTarget |||
     exprTarget
@@ -1549,7 +1640,8 @@ trait Parsers extends IndentParsers {
     val post = opt {
       note ^^ { "NOTE: " + _ } |
       "\\(.*\\)".r |
-      "This may be.*".r
+      "This may be.*".r |
+      "If .* is returned\\.".r
     } ^^ { _.getOrElse("") }
     pre ~ ("." <~ upper | ";") ~ post ^^ {
       case pre ~ punct ~ post =>

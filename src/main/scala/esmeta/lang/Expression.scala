@@ -40,7 +40,68 @@ case class SubstringExpression(
   expr: Expression,
   from: Expression,
   to: Option[Expression],
+  index: Boolean = false, // `from index _i_`
 ) extends Expression
+
+// repeat expressions
+case class RepeatExpression(
+  expr: Expression,
+  count: Expression,
+  form: RepeatExpressionForm,
+) extends Expression
+enum RepeatExpressionForm:
+  // the String value that is made from _n_ copies of _S_ appended together
+  case Copies
+  // the String value consisting of _n_ occurrences of _S_
+  case Consisting
+  // the String value containing _n_ occurrences of _S_
+  case Containing
+  // _n_ occurrences of _S_
+  case Occurrences
+  // the String value consisting of repeated concatenations of _S_ truncated
+  // to length _n_
+  case Truncated
+
+// conversions between Strings and Lists of code units
+case class CodeUnitsExpression(
+  expr: Expression,
+  form: CodeUnitsExpressionForm,
+) extends Expression
+enum CodeUnitsExpressionForm:
+  // a List consisting of the sequence of code units that are the elements of
+  // _S_
+  case Sequence
+  // a List whose elements are the code units that are the elements of _S_
+  case Elements
+  // the String value whose code units are the elements of the List _L_
+  case FromList
+
+// parts of code units of Strings
+// e.g., `the first code unit of _m_` (a single code unit)
+// e.g., `the first _k_ - _f_ code units of _m_` (a String)
+case class PartialCodeUnitsExpression(
+  expr: Expression,
+  count: Option[Expression],
+  form: PartialCodeUnitsExpressionForm,
+) extends Expression
+enum PartialCodeUnitsExpressionForm:
+  case First, Last, Other, Remaining
+
+// decimal representations of integers as Strings
+// e.g., `the String value consisting of the digits of the decimal
+// representation of _n_ (in order, with no leading zeroes)`
+case class DecimalDigitsExpression(expr: Expression) extends Expression
+
+// the index of the first code unit satisfying the most recent `contains`
+// condition (e.g., `the index within _S_ of the first such code unit`)
+case class FirstSuchIndexExpression(expr: Expression) extends Expression
+
+// integers represented by Strings in radix-_R_ notation
+// e.g., `the integer value that is represented by _Z_ in radix-_R_
+// notation, using the letters <b>A</b> through <b>Z</b> and <b>a</b> through
+// <b>z</b> for digits with values 10 through 35`
+case class RadixIntegerExpression(expr: Expression, radix: Expression)
+  extends Expression
 
 // trim expressions
 case class TrimExpression(
@@ -101,7 +162,10 @@ case class CodeUnitAtExpression(base: Expression, index: Expression)
   extends Expression
 
 // string value
-case class StringExpression(expr: Expression) extends Expression
+case class StringExpression(
+  expr: Expression,
+  value: Boolean = true, // `the String value _x_` or `the String _x_`
+) extends Expression
 
 // not yet supported expressions
 case class YetExpression(str: String, block: Option[Block]) extends Expression

@@ -623,12 +623,103 @@ class Compiler(
         val (x, xExpr) = fb.newTIdWithExpr
         fb.addInst(IAssign(x, compile(fb, expr)))
         ESizeOf(xExpr)
-      case SubstringExpression(expr, from, to) =>
+      case SubstringExpression(expr, from, to, _) =>
         ESubstring(
           compile(fb, expr),
           compile(fb, from),
           to.map(compile(fb, _)),
         )
+      case RepeatExpression(expr, count, form) =>
+        val (s, sExpr) = fb.newTIdWithExpr
+        val (n, nExpr) = fb.newTIdWithExpr
+        val (r, rExpr) = fb.newTIdWithExpr
+        lazy val append = IAssign(r, EVariadic(VOp.Concat, List(rExpr, sExpr)))
+        // skip the loop for the empty string (e.g., `"".repeat(2 ** 31 - 1)`)
+        lazy val nonEmpty = lessThan(zero, ESizeOf(sExpr))
+        fb.addInst(
+          IAssign(s, EVariadic(VOp.Concat, List(compile(fb, expr)))),
+          IAssign(n, compile(fb, count)),
+          IAssign(r, EStr("")),
+        )
+        if (form == RepeatExpressionForm.Truncated)
+          // repeat until long enough, and then truncate
+          fb.addInst(
+            IWhile(
+              and(nonEmpty, lessThan(ESizeOf(rExpr), nExpr)),
+              append,
+            ),
+          )
+          ESubstring(rExpr, zero, Some(nExpr))
+        else
+          val (i, iExpr) = fb.newTIdWithExpr
+          fb.addInst(
+            IAssign(i, zero),
+            IWhile(
+              and(nonEmpty, lessThan(iExpr, nExpr)),
+              ISeq(List(append, IAssign(i, inc(iExpr)))),
+            ),
+          )
+          rExpr
+      case CodeUnitsExpression(expr, form) =>
+        // code units are represented as Strings of length 1 in Lists because
+        // they are used as ECMAScript language values (e.g., `String.prototype.split`)
+        val fromList = form == CodeUnitsExpressionForm.FromList
+        val (x, xExpr) = fb.newTIdWithExpr
+        val (r, rExpr) = fb.newTIdWithExpr
+        val (i, iExpr) = fb.newTIdWithExpr
+        val next =
+          if (fromList)
+            IAssign(r, EVariadic(VOp.Concat, List(rExpr, toERef(x, iExpr))))
+          else IPush(ESubstring(xExpr, iExpr, Some(inc(iExpr))), rExpr, false)
+        fb.addInst(
+          IAssign(x, compile(fb, expr)),
+          IAssign(r, if (fromList) EStr("") else EList(Nil)),
+          IAssign(i, zero),
+          IWhile(
+            lessThan(iExpr, ESizeOf(xExpr)),
+            ISeq(List(next, IAssign(i, inc(iExpr)))),
+          ),
+        )
+        rExpr
+      case PartialCodeUnitsExpression(expr, count, form) =>
+        import PartialCodeUnitsExpressionForm.*
+        val x = getRef(fb, compile(fb, expr))
+        lazy val last = EBinary(BOp.Sub, ESizeOf(ERef(x)), one)
+        (form, count.map(compile(fb, _))) match
+          // a single code unit
+          case (First, None) => toERef(x, zero)
+          case (Last, None)  => toERef(x, last)
+          // a String consisting of the first or last _n_ code units
+          case (First, Some(n)) => ESubstring(ERef(x), zero, Some(n))
+          case (_, Some(n)) =>
+            ESubstring(ERef(x), EBinary(BOp.Sub, ESizeOf(ERef(x)), n), None)
+          case _ => EYet(expr.toString)
+      case DecimalDigitsExpression(expr) =>
+        EConvert(COp.ToStr(None), compile(fb, expr))
+      case FirstSuchIndexExpression(_) =>
+        fb.firstSuchIndex.getOrElse(EYet(expr.toString))
+      case RadixIntegerExpression(expr, radix) =>
+        val z = getRef(fb, compile(fb, expr))
+        val (r, rExpr) = fb.newTIdWithExpr
+        val (n, nExpr) = fb.newTIdWithExpr
+        val (i, iExpr) = fb.newTIdWithExpr
+        val (d, dExpr) = fb.newTIdWithExpr
+        fb.addInst(
+          IAssign(r, compile(fb, radix)),
+          IAssign(n, zero),
+          IAssign(i, zero),
+          IWhile(
+            lessThan(iExpr, ESizeOf(ERef(z))),
+            ISeq(
+              List(
+                ICall(d, AUX_RADIX_DIGIT_VALUE, List(toERef(z, iExpr))),
+                IAssign(n, add(mul(nExpr, rExpr), dExpr)),
+                IAssign(i, inc(iExpr)),
+              ),
+            ),
+          ),
+        )
+        nExpr
       case TrimExpression(expr, leading, trailing) =>
         (leading, trailing) match {
           case (false, false) => compile(fb, expr)
@@ -818,9 +909,9 @@ class Compiler(
       case CodeUnitAtExpression(base, index) =>
         toERef(fb, compile(fb, base), compile(fb, index))
       // a String consisting solely of a code unit
-      case StringExpression(lit: HexLiteral) =>
+      case StringExpression(lit: HexLiteral, _) =>
         EVariadic(VOp.Concat, List(ECodeUnit(lit.hex.toChar)))
-      case StringExpression(expr) =>
+      case StringExpression(expr, _) =>
         compile(fb, expr)
       case lit: Literal => compile(fb, lit)
       case MetaExpression(name, _) =>
@@ -1087,7 +1178,49 @@ class Compiler(
           case SuchThat(tyOpt, x, cond) =>
             lazy val c = compile(fb, cond)
             compile(fb, l, tyOpt, Name(x.name), c)
+          case NonRadixDigit(radix) =>
+            // find the index of the first code unit that is not a digit
+            val s = getRef(fb, l)
+            val (r, rExpr) = fb.newTIdWithExpr
+            val (i, iExpr) = fb.newTIdWithExpr
+            val (d, dExpr) = fb.newTIdWithExpr
+            val (found, foundExpr) = fb.newTIdWithExpr
+            fb.addInst(
+              IAssign(r, compile(fb, radix)),
+              IAssign(i, zero),
+              IAssign(found, F),
+              IWhile(
+                and(not(foundExpr), lessThan(iExpr, ESizeOf(ERef(s)))),
+                ISeq(
+                  List(
+                    ICall(d, AUX_RADIX_DIGIT_VALUE, List(toERef(s, iExpr))),
+                    IIf(
+                      lessThan(dExpr, rExpr),
+                      IAssign(i, inc(iExpr)),
+                      IAssign(found, T),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            fb.firstSuchIndex = Some(iExpr)
+            foundExpr
         if (neg) not(e) else e
+      case StartsWithCondition(expr, prefix, minDigits) =>
+        val s = compile(fb, expr)
+        val p = compile(fb, prefix)
+        val pLen = ESizeOf(p)
+        // NOTE: the end index of `ESubstring` is clamped to the length
+        val starts = is(ESubstring(s, zero, Some(pLen)), p)
+        minDigits.fold(starts) { n =>
+          val digits = EList(('0' to '9').map(c => EStr(c.toString)).toList)
+          val enough = not(lessThan(ESizeOf(s), add(pLen, EMath(n))))
+          val isDigits = (0 until n).map { i =>
+            val from = add(pLen, EMath(i))
+            EContains(digits, ESubstring(s, from, Some(inc(from))))
+          }
+          (starts :: enough :: isDigits.toList).reduce(and(_, _))
+        }
       case CompoundCondition(left, op, right) =>
         lazy val l = compile(fb, left)
         lazy val r = compile(fb, right)
@@ -1267,6 +1400,7 @@ class Compiler(
   inline def floor(expr: Expr) = EUnary(UOp.Floor, expr)
   inline def lessThan(l: Expr, r: Expr) = EBinary(BOp.Lt, l, r)
   inline def inc(e: Expr) = add(e, one)
+  inline def mul(l: Expr, r: Expr) = EBinary(BOp.Mul, l, r)
   inline def dec(e: Expr) = sub(e, one)
   inline def add(l: Expr, r: Expr) = EBinary(BOp.Add, l, r)
   inline def sub(l: Expr, r: Expr) = EBinary(BOp.Sub, l, r)

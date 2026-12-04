@@ -141,8 +141,20 @@ trait UnitWalker extends BasicUnitWalker {
       walk(ty); walkList(fields, { case (f, e) => walk(f); walk(e) });
     case LengthExpression(expr) =>
       walk(expr)
-    case SubstringExpression(expr, from, to) =>
+    case SubstringExpression(expr, from, to, _) =>
       walk(expr); walk(from); walkOpt(to, walk)
+    case RepeatExpression(expr, count, _) =>
+      walk(expr); walk(count)
+    case CodeUnitsExpression(expr, _) =>
+      walk(expr)
+    case DecimalDigitsExpression(expr) =>
+      walk(expr)
+    case FirstSuchIndexExpression(expr) =>
+      walk(expr)
+    case RadixIntegerExpression(expr, radix) =>
+      walk(expr); walk(radix)
+    case PartialCodeUnitsExpression(expr, count, _) =>
+      walk(expr); walkOpt(count, walk)
     case TrimExpression(expr, leading, trailing) =>
       walk(expr); walk(leading); walk(trailing)
     case NumberOfExpression(name, pre, expr, exclude) =>
@@ -180,7 +192,7 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case CodeUnitAtExpression(base, index) =>
       walk(base); walk(index)
-    case StringExpression(expr) =>
+    case StringExpression(expr, _) =>
       walk(expr)
     case multi: MultilineExpression =>
       walk(multi)
@@ -278,6 +290,8 @@ trait UnitWalker extends BasicUnitWalker {
       walk(left); walk(neg); walk(from); walk(to); walk(verbose)
     case ContainsCondition(list, neg, target) =>
       walk(list); walk(neg); walk(target)
+    case StartsWithCondition(expr, prefix, _) =>
+      walk(expr); walk(prefix)
     case CompoundCondition(left, op, right) =>
       walk(left); walk(op); walk(right)
     case MetaCondition(_, _) =>
@@ -297,6 +311,7 @@ trait UnitWalker extends BasicUnitWalker {
         walkOpt(tyOpt, walk); walk(expr)
       case SuchThat(tyOpt, x, cond) =>
         walkOpt(tyOpt, walk); walk(x); walk(cond)
+      case NonRadixDigit(radix) => walk(radix)
 
   def walk(op: CompoundConditionOperator): Unit = {}
 

@@ -1,0 +1,9 @@
+def <AUX>:__RADIX_DIGIT_VALUE__(
+  cu: CodeUnit,
+): Math = {
+  let n = ([math] cu)
+  if (&& (! (< n 48)) (< n 58)) return (- n 48)
+  if (&& (! (< n 65)) (< n 91)) return (- n 55)
+  if (&& (! (< n 97)) (< n 123)) return (- n 87)
+  return 36
+}

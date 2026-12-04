@@ -349,10 +349,34 @@ class Translator(spec: Spec) {
       s"{${fields.map((fieldLit, fieldExpr) => s"\"${fieldLit.name}\": ${compile(pb, fieldExpr)}").mkString(", ")}}"
     case LengthExpression(ReferenceExpression(ref)) =>
       s"${compile(pb, ref)}.length"
-    case LengthExpression(inner) => unsupported(expr, inner)
-    case StringExpression(expr)  => compile(pb, expr)
-    case SubstringExpression(expr, from, to) =>
+    case LengthExpression(inner)   => unsupported(expr, inner)
+    case StringExpression(expr, _) => compile(pb, expr)
+    case SubstringExpression(expr, from, to, _) =>
       s"${pb.use(Dep.Internal("SubString"))}(${compile(pb, expr)}, ${compile(pb, from)}, ${compile(pb, to)})"
+    case RepeatExpression(str, count, form) =>
+      val s = compile(pb, str)
+      val n = compile(pb, count)
+      if (form == RepeatExpressionForm.Truncated)
+        s"$s.repeat(Math.ceil($n / $s.length)).slice(0, $n)"
+      else s"$s.repeat($n)"
+    case CodeUnitsExpression(expr, form) =>
+      if (form == CodeUnitsExpressionForm.FromList)
+        s"${compile(pb, expr)}.join(\"\")"
+      else s"${compile(pb, expr)}.split(\"\")"
+    case PartialCodeUnitsExpression(expr, count, form) =>
+      import PartialCodeUnitsExpressionForm.*
+      val s = compile(pb, expr)
+      (form, count.map(compile(pb, _))) match
+        case (First, None)    => s"$s[0]"
+        case (Last, None)     => s"$s[$s.length - 1]"
+        case (First, Some(n)) => s"$s.slice(0, $n)"
+        case (_, Some(n))     => s"$s.slice($s.length - ($n))"
+        case _                => unsupported(expr, expr)
+    case DecimalDigitsExpression(expr) =>
+      s"BigInt(${compile(pb, expr)}).toString()"
+    case RadixIntegerExpression(expr, radix) =>
+      s"parseInt(${compile(pb, expr)}, ${compile(pb, radix)})"
+    case _: FirstSuchIndexExpression => unsupported(expr)
     case TrimExpression(expr, leading, trailing) =>
       s"${pb.use(Dep.Internal("Trim"))}(${compile(pb, expr)}, $leading, $trailing)"
     case NumberOfExpression(_, _, ReferenceExpression(ref), _) =>
@@ -585,7 +609,10 @@ class Translator(spec: Spec) {
         case And   => s"($l && $r)"
         case Or    => s"($l || $r)"
         case Imply => unsupported(cond, op)
-    case MetaCondition(name, _) => unsupported(cond)
+    case StartsWithCondition(expr, prefix, None) =>
+      s"${compile(pb, expr)}.startsWith(${compile(pb, prefix)})"
+    case StartsWithCondition(_, _, Some(_)) => unsupported(cond, "digits")
+    case MetaCondition(name, _)             => unsupported(cond)
   }
 
   def compile(pb: Builder, lit: Literal): String =

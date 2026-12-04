@@ -18,6 +18,11 @@ case class FuncBuilder(
 ) {
   import FuncKind.*
 
+  /** the index of the first code unit satisfying the most recent `contains`
+    * condition (e.g., `the index within _S_ of the first such code unit`)
+    */
+  var firstSuchIndex: Option[Expr] = None
+
   /** get an IR function as the result of compilation of an algorithm */
   def getFunc(body: => Inst): Func = Func(
     name == "RunJobs",

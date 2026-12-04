@@ -345,6 +345,102 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       lengthExpr -> "let x = (sizeof x)",
       substrExpr -> "let x = (substring x x)",
       substrExprTo -> "let x = (substring x x x)",
+      substrExprIndex -> "let x = (substring x x)",
+      // -----------------------------------------------------------------------
+      repeatCopiesExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatConsistingExpr ->
+      """%0 = (concat 48cu)
+      |%1 = (+ x x)
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatContainingExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatOccurrencesExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |%3 = 0
+      |while (&& (< 0 (sizeof %0)) (< %3 %1)) {
+      |  %2 = (concat %2 %0)
+      |  %3 = (+ %3 1)
+      |}
+      |let x = %2""".stripMargin,
+      repeatTruncatedExpr ->
+      """%0 = (concat x)
+      |%1 = x
+      |%2 = ""
+      |while (&& (< 0 (sizeof %0)) (< (sizeof %2) %1)) %2 = (concat %2 %0)
+      |let x = (substring %2 0 %1)""".stripMargin,
+      codeUnitsSequenceExpr ->
+      """%0 = x
+      |%1 = (list [])
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  push %1 < (substring %0 %2 (+ %2 1))
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      codeUnitsElementsExpr ->
+      """%0 = x
+      |%1 = (list [])
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  push %1 < (substring %0 %2 (+ %2 1))
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      codeUnitsFromListExpr ->
+      """%0 = x
+      |%1 = ""
+      |%2 = 0
+      |while (< %2 (sizeof %0)) {
+      |  %1 = (concat %1 %0[%2])
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      firstCodeUnitExpr -> "let x = x[0]",
+      // without a preceding `contains` condition
+      firstSuchIndexExpr ->
+      "let x = (yet \"the index within _x_ of the first such code unit\")",
+      radixIntegerExpr ->
+      """%0 = x
+      |%1 = 0
+      |%2 = 0
+      |while (< %2 (sizeof x)) {
+      |  call %3 = clo<"__RADIX_DIGIT_VALUE__">(x[%2])
+      |  %1 = (+ (* %1 %0) %3)
+      |  %2 = (+ %2 1)
+      |}
+      |let x = %1""".stripMargin,
+      decimalDigitsExpr -> "let x = ([str] x)",
+      lastCodeUnitExpr -> "let x = x[(- (sizeof x) 1)]",
+      firstCodeUnitsExpr -> "let x = (substring x 0 (- x x))",
+      firstTwoCodeUnitsExpr -> "let x = (substring x 0 2)",
+      otherCodeUnitsExpr -> "let x = (substring x (- (sizeof x) x))",
+      remainingCodeUnitsExpr -> "let x = (substring x (- (sizeof x) x))",
+      // -----------------------------------------------------------------------
       trim -> "let x = (trim (trim > x) <)",
       trimStart -> "let x = (trim > x)",
       trimEnd -> "let x = (trim x <)",
@@ -419,6 +515,7 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       // -----------------------------------------------------------------------
       codeUnitAtExpr -> "let x = x[x]",
       strValueExpr -> "let x = x",
+      strExpr -> "let x = x",
       yetExpr ->
       """let x = (yet "Not yet supported:\n  1. Let _x_ be _x_.\n  1. [id=\"x,y,z\",some-name] Let _x_ be _x_.\n  1. Let _x_ be _x_.")""",
     )
@@ -647,6 +744,8 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       isCond -> "assert (= x (sizeof x))",
       areCond -> "assert (&& (! (= x true)) (! (= x true)))",
       isEitherCond -> "assert (|| (= x true) (= x false))",
+      areEitherCond ->
+      "assert (|| (= (substring x 0 2) true) (= (substring x 0 2) false))",
       isNeitherCond -> "assert (! (|| (= x true) (= x false)))",
       binaryCondLt -> "assert (< x (+ x x))",
       inclusiveIntervalCondShort -> "assert (! (|| (< x 2) (< 32 x)))",
@@ -666,6 +765,16 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |}
       |assert %3""".stripMargin,
       // -----------------------------------------------------------------------
+      containsNonRadixDigitCond ->
+      """%0 = x
+      |%1 = 0
+      |%3 = false
+      |while (&& (! %3) (< %1 (sizeof x))) {
+      |  call %2 = clo<"__RADIX_DIGIT_VALUE__">(x[%1])
+      |  if (< %2 %0) %1 = (+ %1 1)
+      |  else %3 = true
+      |}
+      |assert %3""".stripMargin,
       containsSuchThatCond ->
       """%0 = x
       |%1 = 0
@@ -676,6 +785,11 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |  %1 = (+ %1 1)
       |}
       |assert %2""".stripMargin,
+      // -----------------------------------------------------------------------
+      startsWithCond ->
+      """assert (= (substring x 0 (sizeof "abc")) "abc")""",
+      startsWithDigitsCond ->
+      """assert (&& (&& (= (substring x 0 (sizeof "abc")) "abc") (! (< (sizeof x) (+ (sizeof "abc") 1)))) (contains (list ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]) (substring x (+ (sizeof "abc") 0) (+ (+ (sizeof "abc") 0) 1))))""",
       // -----------------------------------------------------------------------
       compCond -> "assert (&& x x)",
       implyCond ->
