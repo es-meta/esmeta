@@ -68,8 +68,12 @@ trait Lexer extends UnicodeParsers {
 
   // internal data for packrat parsers
   type ParseCase[+T]
+  // memoized result with the furthest offset read to compute it
+  protected final case class Memoized(res: ParseResult[?], ext: Int)
   protected case class Data(
-    var cache: Map[ParseCase[Any], ParseResult[?]] = Map(),
+    var cache: Map[ParseCase[Any], Memoized] = Map(),
+    // the keys of the results stored since the last check of their reads
+    var fresh: List[ParseCase[Any]] = Nil,
     var rightmostFailedPos: Option[(Position, List[Elem])] = None,
     var rightmostFailedOffset: Option[Int] = None,
     var rightmostDoWhileClose: Option[Position] = None,

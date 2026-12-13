@@ -2,5 +2,6 @@
   "insertions" : true,
   "insertions in any order" : true,
   "no insertion" : true,
-  "parsing keeps the original text" : true
+  "parsing keeps the original text" : true,
+  "parsing reuses results after insertions" : true
 }

@@ -5,6 +5,13 @@ import scala.util.parsing.input.{Reader, Position}
 import scala.collection.mutable
 import java.util.concurrent.atomic.AtomicInteger
 
+/** a character sequence that tracks the furthest offset read from it */
+trait ReadTracker {
+
+  /** the furthest offset read */
+  var furthest: Int
+}
+
 /** an extensible packrat parsers */
 trait EPackratParsers extends Parsers {
   protected trait DataType { def next: Data }
@@ -18,12 +25,28 @@ trait EPackratParsers extends Parsers {
   private val cacheCount: AtomicInteger = new AtomicInteger
   def getCacheCount: Int = cacheCount.get
 
-  class EPackratReader[+T <: Elem](underlying: Reader[T]) extends Reader[T] {
+  /** the memoized results shared by the readers of an input */
+  class MemoTable private[EPackratParsers] () {
+    private[EPackratParsers] val cache =
+      mutable.HashMap.empty[(Parser[?], Position), MemoEntry[?]]
+    // the keys of the results stored since the last check of their reads
+    private[EPackratParsers] val fresh =
+      mutable.ArrayBuffer.empty[(Parser[?], Position)]
+    private[EPackratParsers] val recursionHeads
+      : mutable.HashMap[Position, Head] = mutable.HashMap.empty
+  }
+
+  class EPackratReader[+T <: Elem](
+    underlying: Reader[T],
+    // shared with the readers made from this one, so they allocate nothing
+    private[EPackratParsers] val table: MemoTable = MemoTable(),
+  ) extends Reader[T] {
     outer =>
     val data: Data = defaultData
     val rev: List[Elem] = Nil
-    private[EPackratParsers] val cache =
-      mutable.HashMap.empty[(Parser[?], Position), MemoEntry[?]]
+    private[EPackratParsers] def cache = table.cache
+    private[EPackratParsers] def fresh = table.fresh
+    private[EPackratParsers] def recursionHeads = table.recursionHeads
     private[EPackratParsers] def getFromCache[T2](
       p: Parser[T2],
     ): Option[MemoEntry[T2]] =
@@ -31,9 +54,14 @@ trait EPackratParsers extends Parsers {
     private[EPackratParsers] def updateCacheAndGet[T2](
       p: Parser[T2],
       w: MemoEntry[T2],
-    ): MemoEntry[T2] = { cache.put((p, pos), w); w }
-    private[EPackratParsers] val recursionHeads
-      : mutable.HashMap[Position, Head] = mutable.HashMap.empty
+    ): MemoEntry[T2] =
+      source match
+        case src: ReadTracker => w.ext = src.furthest
+        case _                =>
+      val key = (p, pos)
+      cache.put(key, w)
+      fresh += key
+      w
     private[EPackratParsers] var lrStack: List[LR] = Nil
     override def source: java.lang.CharSequence = underlying.source
     override def offset: Int = underlying.offset
@@ -41,25 +69,19 @@ trait EPackratParsers extends Parsers {
     def rest: Reader[T] = copy(underlying.rest, data.next, first :: rev)
     def pos: EPos = EPos(underlying.pos, false)
     def atEnd: Boolean = underlying.atEnd
-    def matchEmpty: Reader[T] = new EPackratReader(underlying) {
+    def matchEmpty: Reader[T] = new EPackratReader(underlying, table) {
       override val data = outer.data
       override val rev = outer.rev
-      override private[EPackratParsers] val cache = outer.cache
       override def pos: EPos = outer.pos.copy(emptyMatched = true)
-      override private[EPackratParsers] val recursionHeads =
-        outer.recursionHeads
       lrStack = outer.lrStack
     }
     def copy[T <: Elem](
       underlying: Reader[T] = this.underlying,
       newData: Data = this.data,
       newRev: List[Elem] = this.rev,
-    ): EPackratReader[T] = new EPackratReader(underlying) {
+    ): EPackratReader[T] = new EPackratReader(underlying, table) {
       override val data = newData
       override val rev = newRev
-      override private[EPackratParsers] val cache = outer.cache
-      override private[EPackratParsers] val recursionHeads =
-        outer.recursionHeads
       lrStack = outer.lrStack
     }
   }
@@ -74,14 +96,17 @@ trait EPackratParsers extends Parsers {
         0,
         underlying.longString.length - column - 1,
       )
-    override def <(that: Position): Boolean = {
-      this.line < that.line ||
-      this.line == that.line && this.column < that.column ||
-      this.line == that.line && this.column == that.column &&
-      that.isInstanceOf[EPos] && !this.emptyMatched && that
-        .asInstanceOf[EPos]
-        .emptyMatched
-    }
+    // compared by the underlying positions, whose lines and columns may not
+    // tell them apart
+    override def equals(that: Any): Boolean = that match
+      case that: EPos => underlying == that.underlying
+      case _          => super.equals(that)
+    override def <(that: Position): Boolean = that match
+      case that: EPos =>
+        underlying < that.underlying ||
+        !(that.underlying < underlying) &&
+        !this.emptyMatched && that.emptyMatched
+      case _ => underlying < that
   }
 
   // empty symbol
@@ -99,19 +124,22 @@ trait EPackratParsers extends Parsers {
       if (eval) (if (m.isDefined) cacheCount else parseCount).incrementAndGet
       m match
         case None =>
-          val base = LR(Failure("Base Failure", in), p, None)
-          inMem.lrStack = base :: inMem.lrStack
-          inMem.updateCacheAndGet(p, MemoEntry(Left(base)))
-          val tempRes = p(in)
-          inMem.lrStack = inMem.lrStack.tail
-          base.head match
-            case None =>
-              inMem.updateCacheAndGet(p, MemoEntry(Right(tempRes)))
-              tempRes
-            case s @ Some(_) =>
-              base.seed = tempRes
-              val res = lrAnswer(p, inMem, base)
-              res
+          val (res, ext) = tracked(in) {
+            val base = LR(Failure("Base Failure", in), p, None)
+            inMem.lrStack = base :: inMem.lrStack
+            inMem.updateCacheAndGet(p, MemoEntry(Left(base)))
+            val tempRes = p(in)
+            inMem.lrStack = inMem.lrStack.tail
+            base.head match
+              case None =>
+                inMem.updateCacheAndGet(p, MemoEntry(Right(tempRes)))
+                tempRes
+              case s @ Some(_) =>
+                base.seed = tempRes
+                lrAnswer(p, inMem, base)
+          }
+          inMem.getFromCache(p).foreach(_.ext = ext)
+          res
         case Some(mEntry) =>
           mEntry match
             case MemoEntry(Left(recDetect)) =>
@@ -119,6 +147,7 @@ trait EPackratParsers extends Parsers {
               recDetect match
                 case LR(seed, _, _) => seed.asInstanceOf[ParseResult[T]]
             case MemoEntry(Right(res: ParseResult[_])) =>
+              touch(in, mEntry.ext)
               res.asInstanceOf[ParseResult[T]]
   }
 
@@ -133,10 +162,64 @@ trait EPackratParsers extends Parsers {
   }
 
   // ---------------------------------------------------------------------------
+  // reuse of memoized results
+  // ---------------------------------------------------------------------------
+
+  /** run a computation tracking the furthest offset it reads
+    *
+    * The starting offset counts as read, so that a result depending only on the
+    * end of the input is not taken as reading nothing.
+    *
+    * @return
+    *   the result with the furthest offset read, or `Int.MaxValue` if the
+    *   source does not track reads
+    */
+  protected def tracked[R](in: Input)(body: => R): (R, Int) =
+    in.source match
+      case src: ReadTracker =>
+        val saved = src.furthest
+        src.furthest = in.offset
+        val res = body
+        val ext = src.furthest
+        if (saved > ext) src.furthest = saved
+        (res, ext)
+      case _ => (body, Int.MaxValue)
+
+  /** mark that a reused result read up to an offset */
+  protected def touch(in: Input, ext: Int): Unit =
+    in.source match
+      case src: ReadTracker => if (ext > src.furthest) src.furthest = ext
+      case _                =>
+
+  /** forget the memoized results that read past an offset
+    *
+    * Only the results stored since the last call are checked, unless `all` is
+    * set: the results kept before read nothing past an earlier bound.
+    */
+  protected def forget(
+    in: EPackratReader[Elem],
+    bound: Int,
+    all: Boolean = false,
+  ): Unit =
+    val keys = if (all) in.cache.keys.toList else in.fresh.toList
+    for {
+      key <- keys
+      entry <- in.cache.get(key)
+      if entry.ext > bound || entry.r.isLeft
+    } in.cache.remove(key)
+    in.fresh.clear()
+    in.recursionHeads.clear()
+    in.lrStack = Nil
+
+  // ---------------------------------------------------------------------------
   // private helpers
   // ---------------------------------------------------------------------------
   private def getPosFromResult(r: ParseResult[?]): Position = r.next.pos
   private case class MemoEntry[+T](var r: Either[LR, ParseResult[?]]) {
+
+    /** the furthest offset read to compute the result */
+    var ext: Int = Int.MaxValue
+
     def getResult: ParseResult[T] = r match {
       case Left(LR(res, _, _)) => res.asInstanceOf[ParseResult[T]]
       case Right(res)          => res.asInstanceOf[ParseResult[T]]
@@ -166,12 +249,18 @@ trait EPackratParsers extends Parsers {
       case None => cached
       case Some(h @ Head(hp, involved, evalSet)) =>
         if (cached.isEmpty && !(hp :: involved contains p))
-          return Some(MemoEntry(Right(Failure("dummy ", in))))
+          // it reads nothing, as it only cuts off a rule not involved in the
+          // left recursion being grown
+          val dummy = MemoEntry(Right(Failure("dummy ", in)))
+          dummy.ext = in.offset
+          return Some(dummy)
         if (evalSet contains p)
           h.evalSet = h.evalSet.filterNot(_ == p)
-          val tempRes = p(in)
+          val (tempRes, ext) = tracked(in)(p(in))
           val tempEntry: MemoEntry[?] = cached.get
           tempEntry.r = Right(tempRes)
+          tempEntry.ext = ext
+          in.fresh += ((p, in.pos))
         cached
   }
   private def setupLR(

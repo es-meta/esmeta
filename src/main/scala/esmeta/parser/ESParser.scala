@@ -10,6 +10,7 @@ import esmeta.util.SystemUtils.*
 import scala.util.parsing.combinator.*
 import scala.util.parsing.input.*
 import scala.util.matching.Regex
+import scala.annotation.tailrec
 
 /** ECMAScript parser */
 case class ESParser(
@@ -48,24 +49,23 @@ case class ESParser(
   private def finish(res: ParseResult[Ast]): (Ast, String) =
     val ast = res.get
     val code = res.next.source match
-      case src: SourceText =>
-        if (src.isInserted) restoreLoc(ast, src)
-        src.original
+      case src: TrackedSource =>
+        if (src.text.isInserted) restoreLoc(ast, src.text)
+        src.text.original
       case src => src.toString
     updateOriginText(ast, code)
     (ast, code)
 
   /** map the locations of an AST to the original text */
   private def restoreLoc(ast: Ast, src: SourceText): Unit =
-    ast.loc = ast.loc.map { loc =>
-      loc.copy(
-        start = src.originalPos(loc.start.offset),
-        end = src.originalPos(loc.end.offset),
-      )
+    foreachNode(ast) { ast =>
+      ast.loc = ast.loc.map { loc =>
+        loc.copy(
+          start = src.originalPos(loc.start.offset),
+          end = src.originalPos(loc.end.offset),
+        )
+      }
     }
-    ast match
-      case ast: Syntactic => ast.children.flatten.foreach(restoreLoc(_, src))
-      case _              =>
 
   // parsers
   lazy val parsers: Map[String, ESParser[Ast]] = (for {
@@ -97,20 +97,23 @@ case class ESParser(
 
   /** recursively update the filename in the location information of the AST */
   def updateFilename(ast: Ast, name: String): Unit =
-    for (loc <- ast.loc) {
-      loc.filename = Some(name)
-    }
-    ast match
-      case ast: Syntactic => ast.children.map(_.map(updateFilename(_, name)))
-      case _              =>
+    foreachNode(ast)(_.loc.foreach(_.filename = Some(name)))
 
   def updateOriginText(ast: Ast, text: String): Unit =
-    for (loc <- ast.loc) {
-      loc.originText = Some(text)
-    }
-    ast match
-      case ast: Syntactic => ast.children.map(_.map(updateOriginText(_, text)))
-      case _              =>
+    foreachNode(ast)(_.loc.foreach(_.originText = Some(text)))
+
+  // visit every node of an AST with a loop instead of a recursion, so that a
+  // deep AST, such as the statement list of a long script, does not overflow
+  // the stack
+  private def foreachNode(ast: Ast)(f: Ast => Unit): Unit =
+    var stack = List(ast)
+    while (stack.nonEmpty)
+      val cur = stack.head
+      stack = stack.tail
+      f(cur)
+      cur match
+        case cur: Syntactic => stack = cur.children.flatten.toList ++ stack
+        case _              =>
 
   // ---------------------------------------------------------------------------
   // private helpers
@@ -369,25 +372,8 @@ case class ESParser(
         ),
       )(t)
   }
-  private val doWhileCloseT: LAParser[String] = {
-    val p = t(")")
-    LAParser(
-      follow =>
-        Parser { rawIn =>
-          val in = rawIn.asInstanceOf[EPackratReader[Char]]
-          val c = ParseCase(p, follow, in.pos)
-          val data = in.data
-          data.cache.get(c) match {
-            case Some(res) => res.asInstanceOf[ParseResult[String]]
-            case None =>
-              val res = recordDoWhileClose(p.parser(follow), in)
-              data.cache += c -> res
-              res
-          }
-        },
-      p.first,
-    )
-  }
+  private val doWhileCloseT: LAParser[String] =
+    memoBy(t(")"))(recordDoWhileClose(_, _))
   private val nt = cached[(String, Lexer), LAParser[Lexical]] {
     case (name, nt) =>
       log(
@@ -412,44 +398,86 @@ case class ESParser(
       )(name)
   }
 
+  /** whether to reuse the results of the last parse after inserting a
+    * semicolon, which is turned off only to check the reuse
+    */
+  var reuseResults: Boolean = true
+
   // parser that supports automatic semicolon insertions
   //
   // The source text is read as a [[SourceText]], which records every inserted
   // semicolon instead of rewriting the text, so that the result can be mapped
   // back to the original text.
+  //
+  // After a semicolon is inserted, the text is parsed again, but the memoized
+  // results that read nothing past the insertion are kept, as the text is the
+  // same up to there. The text is read through a [[TrackedSource]], which
+  // keeps the readers and positions in those results valid and tells how far
+  // each result read.
   override def parse[T](p: LAParser[T], in: Reader[Char]): ParseResult[T] = {
-    val MAX_ADDITION = 100
-    val init: Either[ParseResult[T], SourceText] =
-      Right(SourceText(in.source.subSequence(in.offset, in.source.length).toString))
-    (0 until MAX_ADDITION).foldLeft(init) {
-      case (Right(src), _) =>
-        val reader = EPackratReader(CharSequenceReader(src))
-        p(emptyFirst, reader) match {
-          case (f: Failure) =>
-            insertSemicolon(reader, src) match {
-              case Some(next) =>
-                if (debug && keepLog) {
-                  println("----------------------------------------")
-                  println("result after inserting a semicolon:")
-                  println()
-                  printLines(next.toString)
-                }
-                Right(next)
-              case None =>
-                if (debug && keepLog) {
-                  println("----------------------------------------")
-                  println("cannot insert a semicolon")
-                  println("----------------------------------------")
-                }
-                Left(f)
-            }
-          case r => Left(r)
-        }
-      case (res, _) => res
-    } match {
-      case Left(res) => res
-      case _         => throw TooManySemicolonInsertion(MAX_ADDITION)
-    }
+    val src = TrackedSource(
+      SourceText(in.source.subSequence(in.offset, in.source.length).toString),
+    )
+    // a bound on the insertions to stop a parse that keeps failing, as a
+    // valid program needs at most one before each character and one at the end
+    val maxAddition = src.length + 1
+    val reader = EPackratReader(SourceReader(src, 0))
+    val data = reader.data
+
+    // forget the results that read past an offset, or all of them
+    var lastBound = -1
+    def reset(bound: Option[Int]): Unit =
+      val b = bound.filter(_ => reuseResults).getOrElse(-1)
+      val all = b < lastBound
+      forget(reader, b, all)
+      val keys = if (all) data.cache.keySet else data.fresh
+      data.cache --= keys.filter(data.cache.get(_).exists(_.ext > b))
+      data.fresh = Nil
+      data.rightmostFailedPos = None
+      data.rightmostFailedOffset = None
+      data.rightmostDoWhileClose = None
+      lastBound = b
+
+    @tailrec
+    def aux(last: Option[Int], count: Int): ParseResult[T] =
+      p(emptyFirst, reader) match
+        // the failures in the results kept are not recorded again, so the
+        // text is parsed from scratch if the rightmost failure is not after
+        // the last insertion
+        case f: Failure
+            if last.exists(offset =>
+              data.rightmostFailedOffset.forall(_ < offset),
+            ) =>
+          reset(None)
+          aux(None, count)
+        case f: Failure =>
+          insertSemicolon(reader, src.text) match
+            case Some(next) =>
+              if (count >= maxAddition)
+                throw TooManySemicolonInsertion(maxAddition)
+              if (debug && keepLog) {
+                println("----------------------------------------")
+                println("result after inserting a semicolon:")
+                println()
+                printLines(next.toString)
+              }
+              val offset =
+                data.rightmostFailedOffset.fold(src.length)(_ min src.length)
+              src.text = next
+              // a result reading the character right before the insertion may
+              // have seen the end of the text if it is inserted at the end
+              reset(Some(offset - 2))
+              aux(Some(offset), count + 1)
+            case None =>
+              if (debug && keepLog) {
+                println("----------------------------------------")
+                println("cannot insert a semicolon")
+                println("----------------------------------------")
+              }
+              f
+        case r => r
+
+    aux(None, 0)
   }
 
   // ECMAScript parsers
@@ -464,12 +492,57 @@ case class ESParser(
   private def resolveLR[T <: Ast](
     f: LAParser[T],
     s: FLAParser[T],
-  ): LAParser[T] = {
-    lazy val p: FLAParser[T] = s ~ p ^^ {
-      case b ~ f => (x: T) => f(b(x))
-    } | MATCH ^^^ { (x: T) => x }
-    f ~ p ^^ { case a ~ f => f(a) }
-  }
+  ): LAParser[T] = f ~ repeat(s) ^^ { case a ~ f => f(a) }
+
+  // the repetition of the left-recursive part, composing its results
+  //
+  // It behaves as `p = s ~ p | MATCH`, calling the same parsers in the same
+  // order, but with a loop instead of a recursion, so that a long list, such
+  // as the statements of a long script, does not overflow the stack.
+  private def repeat[T](s: FLAParser[T]): FLAParser[T] =
+    val first = (s.first ~ emptyFirst) + emptyFirst
+    LAParser(
+      follow => {
+        val item = s.parser(first ~ follow)
+        val end = MATCH.parser(follow)
+        Parser { in =>
+          // the items parsed as many as possible, with the input after each
+          val items = scala.collection.mutable.ArrayBuffer[(T => T, Input)]()
+          var res = item(in)
+          while (res.successful)
+            items += ((res.get, res.next))
+            res = item(res.next)
+          res match
+            case err: Error      => err
+            case fail: NoSuccess => endItems(items, in, fail, end)
+            case _               => ???
+        }
+      },
+      first,
+    )
+
+  // end a repetition at the last place where what follows it is found, after
+  // as many items as possible
+  private def endItems[T](
+    items: scala.collection.mutable.ArrayBuffer[(T => T, Input)],
+    in: Input,
+    fail: NoSuccess,
+    end: Parser[String],
+  ): ParseResult[T => T] =
+    var k = items.length
+    var res: ParseResult[T => T] = fail
+    while (k >= 0 && !res.successful)
+      val at = if (k == 0) in else items(k - 1)._2
+      end(at) match
+        case Success(_, next) =>
+          val fs = items.iterator.take(k).map(_._1).toList
+          res = Success((x: T) => fs.foldLeft(x)((x, f) => f(x)), next)
+        case ns: NoSuccess =>
+          res = res.append(ns)
+          // an error is not backtracked
+          if (res.isInstanceOf[Error]) k = 0
+      k -= 1
+    res
 
   // record right-most field positions
   protected def record[T](

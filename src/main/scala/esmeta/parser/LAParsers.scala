@@ -17,6 +17,9 @@ trait LAParsers extends Lexer {
     ts: Set[String] = Set(),
     nts: Map[String, Lexer] = Map(),
   ) {
+    // memoized as it is hashed for every memoized result
+    override lazy val hashCode: Int =
+      scala.util.hashing.MurmurHash3.productHash(this)
     def makeEmptyPossible: FirstTerms = copy(possibleEmpty = true)
     def +(that: FirstTerms): FirstTerms = FirstTerms(
       this.possibleEmpty || that.possibleEmpty,
@@ -32,7 +35,10 @@ trait LAParsers extends Lexer {
         this.ts ++ that.ts,
         this.nts ++ that.nts,
       )
-    def parser: Lexer = Skip ~> Parser { rawIn =>
+    // shared by equal first terms, so that its memoized results are found
+    // again instead of piling up under new parsers
+    def parser: Lexer = firstLexers.computeIfAbsent(this, _.newParser)
+    private def newParser: Lexer = Skip ~> Parser { rawIn =>
       val base =
         if (possibleEmpty) phrase(empty)
         else failed
@@ -48,6 +54,10 @@ trait LAParsers extends Lexer {
       (if (possibleEmpty) List("ε") else Nil)
     }.mkString("[", ", ", "]")
   }
+
+  // lexers of first terms
+  private val firstLexers =
+    java.util.concurrent.ConcurrentHashMap[FirstTerms, Lexer]()
 
   // empty first terms
   val emptyFirst: FirstTerms = FirstTerms(possibleEmpty = true)
@@ -126,17 +136,27 @@ trait LAParsers extends Lexer {
     follow: FirstTerms,
     pos: Position,
   )
-  protected def memo[T](p: LAParser[T]): LAParser[T] = new LAParser(
+  protected def memo[T](p: LAParser[T]): LAParser[T] =
+    memoBy(p)(record(_, _))
+
+  // memoization of lookahead parsers that records the parsing process with a
+  // given function
+  protected def memoBy[T](p: LAParser[T])(
+    run: (Parser[T], EPackratReader[Char]) => ParseResult[T],
+  ): LAParser[T] = new LAParser(
     follow =>
       Parser { rawIn =>
         val in = rawIn.asInstanceOf[EPackratReader[Char]]
         val c = ParseCase(p, follow, in.pos)
         val data = in.data
         data.cache.get(c) match {
-          case Some(res) => res.asInstanceOf[ParseResult[T]]
+          case Some(Memoized(res, ext)) =>
+            touch(in, ext)
+            res.asInstanceOf[ParseResult[T]]
           case None =>
-            val res = record(p.parser(follow), in)
-            data.cache += c -> res
+            val (res, ext) = tracked(in)(run(p.parser(follow), in))
+            data.cache += c -> Memoized(res, ext)
+            data.fresh ::= c
             res
         }
       },
