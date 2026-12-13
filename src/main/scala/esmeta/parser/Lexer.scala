@@ -71,6 +71,7 @@ trait Lexer extends UnicodeParsers {
   protected case class Data(
     var cache: Map[ParseCase[Any], ParseResult[?]] = Map(),
     var rightmostFailedPos: Option[(Position, List[Elem])] = None,
+    var rightmostFailedOffset: Option[Int] = None,
     var rightmostDoWhileClose: Option[Position] = None,
   ) extends DataType { def next = this }
   protected def defaultData = Data()

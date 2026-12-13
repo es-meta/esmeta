@@ -1,0 +1,3 @@
+assert (= @REALM.GlobalObject.__MAP__.s1.Value "function () { return 1 }")
+assert (= @REALM.GlobalObject.__MAP__.s2.Value "function () { return 2 }")
+assert (= @REALM.GlobalObject.__MAP__.s3.Value "() => { x\n  y }")

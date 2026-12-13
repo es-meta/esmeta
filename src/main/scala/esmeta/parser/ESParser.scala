@@ -28,27 +28,44 @@ case class ESParser(
     val parser = parsers(name)(args)
     new AstFrom {
       def fromFile(filename: String): Ast = fromFileWithCode(filename)._1
-      def from(str: String): Ast =
-        if (debug) println(debugWelcome)
-        val ast = parse(parser, str).get
-        updateOriginText(ast, str)
-        ast
+      def from(str: String): Ast = fromWithCode(str)._1
       def fromFileWithCode(filename: String): (Ast, String) =
         if (debug) println(debugWelcome)
-        val res = parse(parser, fileReader(filename))
-        val ast = res.get
-        val code = res.next.source.toString
+        val (ast, code) = finish(parse(parser, fileReader(filename)))
         updateFilename(ast, filename)
-        updateOriginText(ast, code)
         (ast, code)
       def fromWithCode(str: String): (Ast, String) =
         if (debug) println(debugWelcome)
-        val res = parse(parser, str)
-        val ast = res.get
-        val code = res.next.source.toString
-        updateOriginText(ast, code)
-        (ast, code)
+        finish(parse(parser, str))
     }
+
+  /** the AST of a parsing result with the original text it is parsed from
+    *
+    * The parser reads the text with the semicolons it inserted, so the
+    * locations of the AST are mapped back to the original text, which is the
+    * one that the AST keeps as its source text.
+    */
+  private def finish(res: ParseResult[Ast]): (Ast, String) =
+    val ast = res.get
+    val code = res.next.source match
+      case src: SourceText =>
+        if (src.isInserted) restoreLoc(ast, src)
+        src.original
+      case src => src.toString
+    updateOriginText(ast, code)
+    (ast, code)
+
+  /** map the locations of an AST to the original text */
+  private def restoreLoc(ast: Ast, src: SourceText): Unit =
+    ast.loc = ast.loc.map { loc =>
+      loc.copy(
+        start = src.originalPos(loc.start.offset),
+        end = src.originalPos(loc.end.offset),
+      )
+    }
+    ast match
+      case ast: Syntactic => ast.children.flatten.foreach(restoreLoc(_, src))
+      case _              =>
 
   // parsers
   lazy val parsers: Map[String, ESParser[Ast]] = (for {
@@ -251,24 +268,21 @@ case class ESParser(
     ("?." <~ not("\\d".r)) ||| parser
 
   // automatic semicolon insertion
-  private def insertSemicolon(reader: EPackratReader[Char]): Option[String] = {
-    reader.data.rightmostFailedPos match {
-      case Some((pos, rev)) =>
-        val source = reader.source.toString
-        val line = pos.line - 1
-        val column = pos.column - 1
-        val lines = source.replace("\r\n", "\n").split(Array('\n', '\r'))
+  private def insertSemicolon(
+    reader: EPackratReader[Char],
+    src: SourceText,
+  ): Option[SourceText] = {
+    (reader.data.rightmostFailedPos, reader.data.rightmostFailedOffset) match {
+      case (Some((pos, rev)), Some(offset)) =>
         val revStr = rev.mkString
 
         // Interactive debugging for semicolon insertion
         if (debug && keepLog) {
           println(s"----------------------------------------")
           println(s"trying to insert a semicolon")
-          println(s"at line: $line, column: $column:")
+          println(s"at line: ${pos.line - 1}, column: ${pos.column - 1}:")
           println()
-          lines.zipWithIndex.foreach {
-            case (x, i) => println(f"$i%4d: $x")
-          }
+          printLines(src.toString)
           stop(s"""----------------------------------------
                   |Please type command:
                   | - "q" or "quit" to quit the debugging mode
@@ -280,23 +294,16 @@ case class ESParser(
           }
         }
 
-        lazy val curLine = lines(line)
-        lazy val curChar = curLine.charAt(column)
-
-        // insert semicolon right before the offending token
-        lazy val insert = Some({
-          if (line < lines.length && column < curLine.length) {
-            val (pre, post) = curLine.splitAt(column)
-            lines(line) = pre + ';' + post
-            lines.mkString("\n")
-          } else lines.mkString("\n") + "\n;"
-        })
+        // insert a semicolon right before the offending token
+        lazy val insert = Some(src.insert(offset, ";"))
 
         // 2. The end of the input stream of tokens is encountered
-        if (
-          line >= lines.length ||
-          (line == lines.length - 1 && column == curLine.length)
-        ) return insert
+        //
+        // The semicolon goes on a line of its own, so that it is not swallowed
+        // by a single-line comment at the end of the source text.
+        if (offset >= src.length) return Some(src.insert(src.length, "\n;"))
+
+        val curChar = src.charAt(offset)
 
         // A. Additional Rules
         // A semicolon is never inserted automatically if the semicolon
@@ -325,9 +332,17 @@ case class ESParser(
         // TODO
 
         None
-      case None => None
+      case _ => None
     }
   }
+
+  // print the lines of a source text with their indices
+  private def printLines(str: String): Unit =
+    str
+      .replace("\r\n", "\n")
+      .split(Array('\n', '\r'))
+      .zipWithIndex
+      .foreach { case (x, i) => println(f"$i%4d: $x") }
 
   // keyword parser that does not match a prefix of an identifier, using the
   // `IdentifierPart` lexer extracted from the specification
@@ -398,27 +413,28 @@ case class ESParser(
   }
 
   // parser that supports automatic semicolon insertions
+  //
+  // The source text is read as a [[SourceText]], which records every inserted
+  // semicolon instead of rewriting the text, so that the result can be mapped
+  // back to the original text.
   override def parse[T](p: LAParser[T], in: Reader[Char]): ParseResult[T] = {
     val MAX_ADDITION = 100
-    val init: Either[ParseResult[T], Reader[Char]] = Right(in)
+    val init: Either[ParseResult[T], SourceText] =
+      Right(SourceText(in.source.subSequence(in.offset, in.source.length).toString))
     (0 until MAX_ADDITION).foldLeft(init) {
-      case (Right(in), _) =>
-        val reader = EPackratReader(in)
+      case (Right(src), _) =>
+        val reader = EPackratReader(CharSequenceReader(src))
         p(emptyFirst, reader) match {
           case (f: Failure) =>
-            insertSemicolon(reader) match {
-              case Some(str) =>
+            insertSemicolon(reader, src) match {
+              case Some(next) =>
                 if (debug && keepLog) {
                   println("----------------------------------------")
                   println("result after inserting a semicolon:")
                   println()
-                  str
-                    .replace("\r\n", "\n")
-                    .split(Array('\n', '\r'))
-                    .zipWithIndex
-                    .foreach { case (x, i) => println(f"$i%4d: $x") }
+                  printLines(next.toString)
                 }
-                Right(CharSequenceReader(str))
+                Right(next)
               case None =>
                 if (debug && keepLog) {
                   println("----------------------------------------")
@@ -466,8 +482,10 @@ case class ESParser(
       case (f @ Failure(_, cur: EPackratReader[_]), Some((origPos, _)))
           if origPos < cur.pos =>
         data.rightmostFailedPos = Some((cur.pos, cur.rev))
+        data.rightmostFailedOffset = Some(cur.offset)
       case (f @ Failure(_, cur: EPackratReader[_]), None) =>
         data.rightmostFailedPos = Some((cur.pos, cur.rev))
+        data.rightmostFailedOffset = Some(cur.offset)
       case _ =>
     }
     res
