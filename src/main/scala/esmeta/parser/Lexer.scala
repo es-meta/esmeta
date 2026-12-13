@@ -70,10 +70,38 @@ trait Lexer extends UnicodeParsers {
   type ParseCase[+T]
   // memoized result with the furthest offset read to compute it
   protected final case class Memoized(res: ParseResult[?], ext: Int)
+  // the results of a list after each item parsed so far, so that it is
+  // resumed instead of parsed again after a semicolon is inserted
+  protected final class Checkpoint {
+    // the results with the input after each
+    val items = scala.collection.mutable.ArrayBuffer[(Any, Input)]()
+    // the furthest offset read up to each result, in increasing order
+    private var exts = new Array[Int](4)
+    // whether it got results since the last check of their reads
+    var fresh: Boolean = false
+    def size: Int = items.length
+    def ext: Int = if (size == 0) -1 else exts(size - 1)
+    def add(item: (Any, Input), read: Int): Unit =
+      if (size == exts.length) exts = java.util.Arrays.copyOf(exts, size * 2)
+      exts(size) = read max ext
+      items += item
+    // keep only the results that read nothing past an offset
+    def keepUpTo(bound: Int): Unit =
+      // the first result reading past it
+      var (lo, hi) = (0, size)
+      while (lo < hi)
+        val mid = (lo + hi) >>> 1
+        if (exts(mid) > bound) hi = mid else lo = mid + 1
+      items.dropRightInPlace(size - lo)
+      fresh = false
+  }
+  // the values are allocated only when used, as a new reader allocates data
   protected case class Data(
     var cache: Map[ParseCase[Any], Memoized] = Map(),
     // the keys of the results stored since the last check of their reads
     var fresh: List[ParseCase[Any]] = Nil,
+    var checkpoints: Map[Any, Checkpoint] = Map(),
+    var freshCheckpoints: List[Checkpoint] = Nil,
     var rightmostFailedPos: Option[(Position, List[Elem])] = None,
     var rightmostFailedOffset: Option[Int] = None,
     var rightmostDoWhileClose: Option[Position] = None,

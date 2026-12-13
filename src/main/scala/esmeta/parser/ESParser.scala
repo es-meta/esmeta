@@ -11,6 +11,7 @@ import scala.util.parsing.combinator.*
 import scala.util.parsing.input.*
 import scala.util.matching.Regex
 import scala.annotation.tailrec
+import scala.collection.mutable.ArrayBuffer
 
 /** ECMAScript parser */
 case class ESParser(
@@ -276,8 +277,9 @@ case class ESParser(
     src: SourceText,
   ): Option[SourceText] = {
     (reader.data.rightmostFailedPos, reader.data.rightmostFailedOffset) match {
-      case (Some((pos, rev)), Some(offset)) =>
-        val revStr = rev.mkString
+      case (Some((pos, _)), Some(offset)) =>
+        // the text before the offending token, read backward
+        val revStr = Reversed(src, offset min src.length)
 
         // Interactive debugging for semicolon insertion
         if (debug && keepLog) {
@@ -433,6 +435,9 @@ case class ESParser(
       val keys = if (all) data.cache.keySet else data.fresh
       data.cache --= keys.filter(data.cache.get(_).exists(_.ext > b))
       data.fresh = Nil
+      if (all) data.checkpoints = Map()
+      else data.freshCheckpoints.foreach(_.keepUpTo(b))
+      data.freshCheckpoints = Nil
       data.rightmostFailedPos = None
       data.rightmostFailedOffset = None
       data.rightmostDoWhileClose = None
@@ -488,55 +493,86 @@ case class ESParser(
     cached(args => memo(f(args)))
 
   // resolve left recursions
+  //
+  // It behaves as `f ~ p` with `p = s ~ p | MATCH`, calling the same parsers
+  // in the same order, but with a loop instead of a recursion, so that a long
+  // list, such as the statements of a long script, does not overflow the
+  // stack.
+  //
+  // The results after each item are kept in a checkpoint, so that the list is
+  // resumed after the last item that read nothing past an inserted semicolon,
+  // instead of going through all the items again.
   private type FLAParser[T] = LAParser[T => T]
+  private val CHECKPOINT_SIZE = 8
   private def resolveLR[T <: Ast](
     f: LAParser[T],
     s: FLAParser[T],
-  ): LAParser[T] = f ~ repeat(s) ^^ { case a ~ f => f(a) }
-
-  // the repetition of the left-recursive part, composing its results
-  //
-  // It behaves as `p = s ~ p | MATCH`, calling the same parsers in the same
-  // order, but with a loop instead of a recursion, so that a long list, such
-  // as the statements of a long script, does not overflow the stack.
-  private def repeat[T](s: FLAParser[T]): FLAParser[T] =
-    val first = (s.first ~ emptyFirst) + emptyFirst
+  ): LAParser[T] =
+    val rest = (s.first ~ emptyFirst) + emptyFirst
+    val id = new Object
     LAParser(
       follow => {
-        val item = s.parser(first ~ follow)
+        val head = f.parser(rest ~ follow)
+        val item = s.parser(rest ~ follow)
         val end = MATCH.parser(follow)
-        Parser { in =>
-          // the items parsed as many as possible, with the input after each
-          val items = scala.collection.mutable.ArrayBuffer[(T => T, Input)]()
-          var res = item(in)
-          while (res.successful)
-            items += ((res.get, res.next))
-            res = item(res.next)
-          res match
-            case err: Error      => err
-            case fail: NoSuccess => endItems(items, in, fail, end)
-            case _               => ???
+        Parser { rawIn =>
+          val in = rawIn.asInstanceOf[EPackratReader[Char]]
+          val data = in.data
+          val key = (id, follow, in.pos)
+          // a checkpoint is kept only for a long list, as a short one is
+          // parsed again quickly
+          var kept = data.checkpoints.contains(key)
+          val cp = data.checkpoints.getOrElse(key, Checkpoint())
+          def keep(res: ParseResult[T], ext: Int): Unit =
+            cp.add((res.get, res.next), ext)
+            if (!kept && cp.size >= CHECKPOINT_SIZE)
+              kept = true
+              data.checkpoints += key -> cp
+            if (kept && !cp.fresh)
+              cp.fresh = true
+              data.freshCheckpoints ::= cp
+          // the results kept are read again
+          touch(in, cp.ext)
+          val first =
+            if (cp.items.nonEmpty) None
+            else
+              val (res, ext) = tracked(in)(head(in))
+              if (res.successful) keep(res, ext)
+              Some(res)
+          first match
+            case Some(ns: NoSuccess) => ns
+            case _ =>
+              val items = cp.items.asInstanceOf[ArrayBuffer[(T, Input)]]
+              var (acc, cur) = items.last
+              var (res, ext) = tracked(cur)(item(cur))
+              while (res.successful)
+                acc = res.get(acc)
+                cur = res.next
+                keep(Success(acc, cur), ext)
+                val (r, e) = tracked(cur)(item(cur))
+                res = r; ext = e
+              res match
+                case err: Error      => err
+                case fail: NoSuccess => endItems(items, fail, end)
+                case _               => ???
         }
       },
-      first,
+      f.first ~ rest,
     )
 
-  // end a repetition at the last place where what follows it is found, after
-  // as many items as possible
+  // end a list at the last place where what follows it is found, after as
+  // many items as possible
   private def endItems[T](
-    items: scala.collection.mutable.ArrayBuffer[(T => T, Input)],
-    in: Input,
+    items: ArrayBuffer[(T, Input)],
     fail: NoSuccess,
     end: Parser[String],
-  ): ParseResult[T => T] =
-    var k = items.length
-    var res: ParseResult[T => T] = fail
+  ): ParseResult[T] =
+    var k = items.length - 1
+    var res: ParseResult[T] = fail
     while (k >= 0 && !res.successful)
-      val at = if (k == 0) in else items(k - 1)._2
+      val (acc, at) = items(k)
       end(at) match
-        case Success(_, next) =>
-          val fs = items.iterator.take(k).map(_._1).toList
-          res = Success((x: T) => fs.foldLeft(x)((x, f) => f(x)), next)
+        case Success(_, next) => res = Success(acc, next)
         case ns: NoSuccess =>
           res = res.append(ns)
           // an error is not backtracked

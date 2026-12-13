@@ -181,3 +181,14 @@ final case class SourcePos(src: TrackedSource, offset: Int) extends Position {
     case that: SourcePos if that.src eq src => offset < that.offset
     case _                                  => super.<(that)
 }
+
+/** the characters of a text before an offset, in reverse order */
+final class Reversed(text: CharSequence, end: Int) extends CharSequence {
+  def length: Int = end
+  def charAt(i: Int): Char = text.charAt(end - 1 - i)
+  def subSequence(start: Int, until: Int): CharSequence =
+    val sb = new StringBuilder(until - start)
+    for (i <- start until until) sb.append(charAt(i))
+    sb.toString
+  override def toString: String = subSequence(0, end).toString
+}
