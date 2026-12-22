@@ -1,6 +1,9 @@
 package esmeta.lang.util
 
 import esmeta.lang.*
+import esmeta.spec.{Production, ProductionKind, Lhs, Rhs}
+import esmeta.spec.{Symbol, Terminal}
+import esmeta.spec.{Nonterminal => NonterminalSymbol}
 import esmeta.ty.*
 import esmeta.ty.util.{Parsers => TyParsers}
 import esmeta.util.{IndentParsers, Locational, ConcreteLattice, ManualInfo}
@@ -730,11 +733,24 @@ trait Parsers extends IndentParsers {
   }
 
   // production literals
-  // XXX need to be generalized?
+  // the content of `<emu-grammar>` is parsed by the grammar parser of the
+  // specification (esmeta.spec.util.Parser)
   private lazy val prodLiteral: PL[ProductionLiteral] =
-    opt("the production") ~> tagged((word <~ ":") ~ ("[\\[\\]A-Za-z]+".r)) ^^ {
-      case l ~ r => ProductionLiteral(l, r)
-    }
+    import ProductionLiteralForm.*
+    lazy val form =
+      "an instance of the production" ^^^ InstanceOf | "" ^^^ Grammar
+    lazy val prod = "<emu-grammar>" ~> "[^<]+".r <~ "</emu-grammar>" ^^ { str =>
+      optional(Production.from(str))
+    } ^? { case Some(prod) if prod.rhsVec.length == 1 => prod }
+    form ~ prod ^^ { case f ~ p => ProductionLiteral(p, f) }
+
+  // right-hand-sides (RHSs) of inline production literals
+  // Ex: `export` |VariableStatement|
+  private lazy val inlineRhs: Parser[Rhs] =
+    lazy val symbol: Parser[Symbol] =
+      "`[^`]+`".r ^^ { s => Terminal(s.drop(1).dropRight(1)) } |
+      nt ^^ { NonterminalSymbol(_, Nil) }
+    rep1(symbol) ^^ { Rhs(Nil, _, None) }
 
   // error object literals
   lazy val errObjLiteral: PL[ErrorObjectLiteral] =
@@ -891,7 +907,8 @@ trait Parsers extends IndentParsers {
     lazy val invalid =
       Set("LexicalEnvironment", "VariableEnvironment", "PrivateEnvironment")
     lazy val name = opt("the result of" | "the") ~ camel.filter(!invalid(_))
-    lazy val base = "of" ~> (thisParseNodeNtLiteral | refExpr | ntLiteral)
+    lazy val sdoBase = thisParseNodeNtLiteral | refExpr | ntLiteral
+    lazy val base = "of" ~> sdoBase
 
     // normal SDO
     lazy val normalSDOExpr =
@@ -916,14 +933,15 @@ trait Parsers extends IndentParsers {
       }
 
     // Contains SDO
+    // Ex: _body_ Contains `await`, the result of |X| Contains _y_
     lazy val containsSDOExpr =
-      calcExpr ~ ("Contains" ~> expr) ^^ {
-        case b ~ arg =>
+      opt("the result of") ~ sdoBase ~ ("Contains" ~> expr) ^^ {
+        case p ~ b ~ arg =>
           InvokeSyntaxDirectedOperationExpression(
             b,
             "Contains",
             List(arg),
-            None,
+            p,
             HtmlTag.None,
           )
       }
@@ -974,7 +992,7 @@ trait Parsers extends IndentParsers {
       StringLiteralForm.EmptyUnicode,
     ) |
     // MethodDefinitionEvaluation, ClassFieldDefinitionEvaluation
-    "an instance of" ~> prodLiteral |
+    prodLiteral.filter(_.form == ProductionLiteralForm.InstanceOf) |
     // NumberBitwiseOp
     "the 32-bit two's complement bit string representing" ~> expr |
     // _TypedArray_
@@ -1042,9 +1060,12 @@ trait Parsers extends IndentParsers {
     containsCond |||
     inclusiveIntervalCond |||
     binCond |||
+    // `productionCond` should precede `isAreCond` because `|||` prefers the
+    // former one for ties and `_x_ is an instance of the production ...` is
+    // also parsed as an is/are condition with a production literal
+    productionCond |||
     isAreCond |||
     predCond |||
-    productionCond |||
     hasBindingCond |||
     hasFieldCond |||
     typeCheckCond |||
@@ -1086,9 +1107,18 @@ trait Parsers extends IndentParsers {
 
   // production conditions
   // Ex: If _x_ is <emu-grammar>Statement : LabelledStatement</emu-grammar>, ...
+  // Ex: If |ExportDeclaration| is `export` |VariableStatement|, ...
   lazy val productionCond: PL[ProductionCondition] =
-    (expr <~ "is" ~ opt("an instance of")) ~ prodLiteral ^^ {
-      case nt ~ prod => ProductionCondition(nt, prod.lhs, prod.rhs) // TODO
+    (expr <~ "is") ~ prodLiteral ^^ {
+      case e ~ p => ProductionCondition(e, p)
+    } | (ntLiteral <~ "is") ~ inlineRhs ^^ {
+      case n ~ rhs =>
+        val lhs = Lhs(n.name, Nil)
+        val prod = Production(lhs, ProductionKind.Syntactic, false, List(rhs))
+        ProductionCondition(
+          n,
+          ProductionLiteral(prod, ProductionLiteralForm.Inline),
+        )
     }
 
   // predicate conditions
@@ -1178,7 +1208,15 @@ trait Parsers extends IndentParsers {
     expr ~
     ("does not contain" ^^^ true | "contains" ^^^ false) ~
     containsTarget
-  } ^^ { case l ~ n ~ e => ContainsCondition(l, n, e) }
+  } ^^ { case l ~ n ~ e => ContainsCondition(l, n, e, false) } | {
+    expr ~
+    ("does not include the element" ^^^ true |
+    "includes the element" ^^^ false) ~
+    expr
+  } ^^ {
+    case l ~ n ~ e =>
+      ContainsCondition(l, n, ContainsConditionTarget.Expr(e), true)
+  }
   lazy val containsTarget: P[ContainsConditionTarget] =
     import ContainsConditionTarget.*
     lazy val exprTarget = expr ^^ { Expr(_) }
@@ -1223,7 +1261,12 @@ trait Parsers extends IndentParsers {
     ("such that" ~> cond)
   } ^^ {
     case x ~ l ~ c =>
-      ContainsCondition(l, true, ContainsConditionTarget.SuchThat(None, x, c))
+      ContainsCondition(
+        l,
+        true,
+        ContainsConditionTarget.SuchThat(None, x, c),
+        false,
+      )
   } | {
     // CallExpression[0,0].Evaluation
     expr <~ "has no elements"
