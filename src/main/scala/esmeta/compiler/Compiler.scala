@@ -87,7 +87,7 @@ class Compiler(
       "MakeArg.*".r, // MakeArgGetter, MakeArgSetter
       "ClassTail\\[\\d,\\d\\]\\.ClassDefinitionEvaluation".r,
       "ExecuteAsyncModule".r,
-      "FinishDynamicImport".r,
+      "ContinueDynamicImport".r,
       "INTRINSICS\\.Object\\.fromEntries".r,
       "AsyncFromSyncIteratorContinuation".r,
       "CreateResolvingFunctions".r,
@@ -868,6 +868,26 @@ class Compiler(
   def compile(op: UnaryExpressionOperator): UOp = op match
     case UnaryExpressionOperator.Neg => UOp.Neg
 
+  /** compile a right operand of an is/are condition */
+  def compileIsAreRight(
+    fb: FuncBuilder,
+    left: Expression,
+    right: Expression,
+  ): Expr = (left, right) match
+    case (
+          ReferenceExpression(x: Variable),
+          NonterminalLiteral(None, name, flags, false),
+        ) if isGrammarSymbolParam(fb, x.name) =>
+      EGrammarSymbol(name, flags.map(_ `startsWith` "+"))
+    case _ => compile(fb, right)
+
+  /** check whether a variable is a parameter of grammar symbol type */
+  def isGrammarSymbolParam(fb: FuncBuilder, x: String): Boolean =
+    fb.params.exists { p =>
+      val ty = p.ty.toValue
+      p.lhs.name == x && !ty.isBottom && ty <= GrammarSymbolT
+    }
+
   /** compile literals */
   def compile(fb: FuncBuilder, lit: Literal): Expr = lit match {
     case ThisLiteral(_)          => ENAME_THIS
@@ -880,7 +900,6 @@ class Compiler(
       EGrammarSymbol(name, flags.map(_ `startsWith` "+"))
     case NonterminalLiteral(ordinal, name, flags, _) =>
       val ntNames = fb.ntBindings.map(_._1)
-      // TODO ClassTail[0,3].Contains
       if (ntNames contains name) {
         val xs = fb.ntBindings.filter(_._1 == name)
         xs(ordinal.getOrElse(1) - 1) match
@@ -891,10 +910,10 @@ class Compiler(
     case StringLiteral(s, _) => EStr(s)
     case FieldLiteral(field) => EStr(field)
     case SymbolLiteral(sym)  => toERef(GLOBAL_SYMBOL, EStr(sym))
-    case ProductionLiteral(lhsName, rhsName) =>
-      getProductionData(lhsName, rhsName) match
+    case lit: ProductionLiteral =>
+      getProductionData(lit) match
         case Some((lhs, rhsIdx)) =>
-          ESyntactic(lhsName, lhs.params.map(_ => true), rhsIdx, Vector.empty)
+          ESyntactic(lhs.name, lhs.params.map(_ => true), rhsIdx, Vector.empty)
         case None =>
           EYet(lit.toString(true, false))
     case ErrorObjectLiteral(name) =>
@@ -946,7 +965,7 @@ class Compiler(
         val e = compile(fb, expr)
         val c = tys.map(t => ETypeCheck(e, compile(t))).reduce[Expr](or(_, _))
         if (neg) not(c) else c
-      case HasFieldCondition(ref, neg, field, _, tyOpt) =>
+      case HasFieldCondition(ref, neg, field, _, tyOpt, refTy) =>
         val r = compile(fb, ref)
         val el = field.map { f =>
           val e = toRef(r, compile(fb, f))
@@ -954,19 +973,22 @@ class Compiler(
           val tc = tyOpt.fold(ex)(t => and(ex, ETypeCheck(ERef(e), compile(t))))
           if (neg) not(tc) else tc
         }
-        el.reduce(and(_, _))
+        val c = el.reduce(and(_, _))
+        refTy.fold(c)(t => and(ETypeCheck(ERef(r), compile(t)), c))
       case HasBindingCondition(ref, neg, binding) =>
         val e = exists(
           toRef(compile(fb, ref), EStr(INNER_MAP), compile(fb, binding)),
         )
         if (neg) not(e) else e
-      // XXX need to be generalized?
-      case ProductionCondition(nt, lhsName, rhsName) =>
-        val base = compile(fb, nt)
-        getProductionData(lhsName, rhsName) match
-          case Some((_, rhsIdx)) =>
-            fb.ntBindings ++= List((rhsName, base, Some(0)))
-            ETypeCheck(base, IRType(AstT(lhsName, rhsIdx)))
+      case ProductionCondition(expr, prod) =>
+        val base = compile(fb, expr)
+        getProductionData(prod) match
+          case Some((lhs, rhsIdx)) =>
+            val nts = grammar.nameMap(lhs.name).rhsVec(rhsIdx).nts
+            fb.ntBindings ++= nts.zipWithIndex.map {
+              case (x, idx) => (x.name, base, Some(idx))
+            }
+            ETypeCheck(base, IRType(AstT(lhs.name, rhsIdx)))
           case None => EYet(cond.toString(true, false))
       case PredicateCondition(exprs, neg, op) =>
         import PredicateConditionOperator.*
@@ -1050,7 +1072,7 @@ class Compiler(
         val es = for (lexpr <- left) yield {
           val l = compile(fb, lexpr)
           val e = right
-            .map(r => EBinary(BOp.Eq, l, compile(fb, r)))
+            .map(r => EBinary(BOp.Eq, l, compileIsAreRight(fb, lexpr, r)))
             .reduce(or(_, _))
           if (neg) not(e) else e
         }
@@ -1074,7 +1096,7 @@ class Compiler(
         lazy val t = compile(fb, to)
         val cond = not(or(lessThan(l, f), lessThan(t, l)))
         if (neg) not(cond) else cond
-      case ContainsCondition(list, neg, target) =>
+      case ContainsCondition(list, neg, target, _) =>
         import ContainsConditionTarget.*
         lazy val l = compile(fb, list)
         val e = target match
@@ -1233,15 +1255,15 @@ class Compiler(
   }
 
   /** production helpers */
-  def getProductionData(lhsName: String, rhsName: String): Option[(Lhs, Int)] =
-    val prod = grammar.nameMap(lhsName)
-    val rhsVec = prod.rhsVec.zipWithIndex.filter {
-      case (rhs, _) if rhsName == "[empty]" => rhs.isEmpty
-      case (rhs, _)                         => rhs.allNames contains rhsName
-    }
-    rhsVec match
-      case (rhs, idx) :: Nil => Some(prod.lhs, idx)
-      case _                 => None
+  def getProductionData(lit: ProductionLiteral): Option[(Lhs, Int)] =
+    val name = lit.lhsName
+    val idxs = for {
+      rhsName <- lit.rhs.allNames
+      (rhsIdx, _) <- grammar.idxMap.get(s"$name:$rhsName")
+    } yield rhsIdx
+    idxs.distinct match
+      case List(rhsIdx) => Some(grammar.nameMap(name).lhs, rhsIdx)
+      case _            => None
 
   /** literal helpers */
   def zero = EMath(BigDecimal(0, UNLIMITED))
@@ -1300,7 +1322,7 @@ class Compiler(
   ): Expr =
     val (x, xExpr) = expr match
       case ERef(local: Local) => (local, expr)
-      case _                  => fb.newTIdWithExpr
+      case _                  => fb.newTIdWithExpr(expr)
     fb.addInst(
       if (check) IAssert(ETypeCheck(xExpr, IRType(CompT)))
       else IAssert(ETypeCheck(xExpr, IRType(NormalT))),

@@ -261,13 +261,13 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case TypeCheckCondition(expr, neg, ty) =>
       walk(expr); walk(neg); walkList(ty, walk)
-    case HasFieldCondition(ref, neg, field, form, tyOpt) =>
+    case HasFieldCondition(ref, neg, field, form, tyOpt, refTy) =>
       walk(ref); walk(neg); walkList(field, walk); walk(form);
-      walkOpt(tyOpt, walk)
+      walkOpt(tyOpt, walk); walkOpt(refTy, walk)
     case HasBindingCondition(ref, neg, binding) =>
       walk(ref); walk(neg); walk(binding)
-    case ProductionCondition(nt, lhs, rhs) =>
-      walk(nt); walk(lhs); walk(rhs)
+    case ProductionCondition(expr, prod) =>
+      walk(expr); walk(prod)
     case PredicateCondition(exprs, neg, op) =>
       walkList(exprs, walk); walk(neg); walk(op)
     case IsAreCondition(ls, neg, rs) =>
@@ -276,8 +276,8 @@ trait UnitWalker extends BasicUnitWalker {
       walk(left); walk(op); walk(right)
     case InclusiveIntervalCondition(left, neg, from, to, verbose) =>
       walk(left); walk(neg); walk(from); walk(to); walk(verbose)
-    case ContainsCondition(list, neg, target) =>
-      walk(list); walk(neg); walk(target)
+    case ContainsCondition(list, neg, target, isIncludeForm) =>
+      walk(list); walk(neg); walk(target); walk(isIncludeForm)
     case CompoundCondition(left, op, right) =>
       walk(left); walk(op); walk(right)
     case MetaCondition(_, _) =>

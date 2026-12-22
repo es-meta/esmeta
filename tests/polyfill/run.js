@@ -48,24 +48,55 @@ const CONFIGS = [
 
 const bin = (name) => path.join(HERE, "node_modules", ".bin", name);
 
-/** build a single-file bundle that installs one target's polyfill */
+/** resolve a relative `require` of a generated module to a file */
+function resolve(from, request) {
+  if (!request.startsWith(".")) {
+    throw new Error(`${from}: cannot bundle the non-relative module ${request}`);
+  }
+  const base = path.resolve(path.dirname(from), request);
+  const file = [base, `${base}.js`, path.join(base, "index.js")]
+    .find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+  if (!file) throw new Error(`${from}: cannot find the module ${request}`);
+  return file;
+}
+
+/** build a single-file bundle that installs one target's polyfill
+ *
+ * The generated library consists of CommonJS modules that only require each
+ * other with relative paths, so the bundle is a table of the modules reachable
+ * from the target, each wrapped in a function, with a minimal `require`.
+ */
 function bundle(cfgName, lib, target) {
-  const entry = path.join(BUNDLES, `entry.${cfgName}.${target.name}.js`);
-  const outName = `${cfgName}.${target.name}.bundle.js`;
-  fs.writeFileSync(
-    entry,
-    [target.deleteStmt, `require(${JSON.stringify(path.join(lib, target.module))});`].join("\n"),
-  );
-  execFileSync(
-    bin("webpack"),
-    // no minification: it rewrites `({ m() {} }).m` into an arrow function,
-    // which changes the method's `name` that test262 checks
-    ["--mode", "production", "--no-optimization-minimize", "--target", "node",
-     "--entry", entry, "--output-path", BUNDLES, "--output-filename", outName],
-    { cwd: HERE, stdio: "pipe" },
-  );
-  fs.unlinkSync(entry);
-  return path.join(BUNDLES, outName);
+  const REQUIRE = /\brequire\((["'])([^"']+)\1\)/g;
+  const ids = new Map(); // file -> module id
+  const modules = [];
+  const add = (file) => {
+    if (ids.has(file)) return ids.get(file);
+    const id = JSON.stringify(path.relative(lib, file));
+    ids.set(file, id);
+    const code = fs.readFileSync(file, "utf8")
+      .replace(REQUIRE, (_, _q, request) => `require(${add(resolve(file, request))})`);
+    modules.push(`${id}: function (module, exports, require) {\n${code}\n}`);
+    return id;
+  };
+  const entry = add(path.join(lib, target.module));
+  const out = path.join(BUNDLES, `${cfgName}.${target.name}.bundle.js`);
+  fs.writeFileSync(out, [
+    "(function () {",
+    target.deleteStmt,
+    `var modules = {\n${modules.join(",\n")}\n};`,
+    "var cache = {};",
+    "function require(id) {",
+    "  if (cache[id]) return cache[id].exports;",
+    "  var module = cache[id] = { exports: {} };",
+    "  modules[id].call(module.exports, module, module.exports, require);",
+    "  return module.exports;",
+    "}",
+    `require(${entry});`,
+    "})();",
+    "",
+  ].join("\n"));
+  return out;
 }
 
 /** run the target's test262 tests against the bundle */

@@ -296,8 +296,13 @@ class CaseCollector extends UnitWalker {
         s"[[{{ str }}]]"
       case SymbolLiteral(sym) =>
         s"%Symbol.{{ str }}%"
-      case ProductionLiteral(lhs, rhs) =>
-        s"<emu-grammar>{{ str }} : {{ str }}</emu-grammar>"
+      case ProductionLiteral(_, form) =>
+        import ProductionLiteralForm.*
+        form match
+          case Grammar => s"<emu-grammar>{{ str }}</emu-grammar>"
+          case InstanceOf =>
+            s"an instance of the production <emu-grammar>{{ str }}</emu-grammar>"
+          case Inline => s"{{ str }}*"
       case ErrorObjectLiteral(name) =>
         s"a newly created *{{ str }}* object"
       case _: PositiveInfinityMathValueLiteral =>
@@ -421,8 +426,9 @@ class CaseCollector extends UnitWalker {
       case TypeCheckCondition(expr, neg, ty) =>
         if (neg) s"{{ expr }} is not {{ ty }}*"
         else s"{{ expr }} is {{ ty }}*"
-      case HasFieldCondition(ref, neg, field, form, tyOpt) =>
-        val h = if (neg) "does not have" else "has"
+      case HasFieldCondition(ref, neg, field, form, tyOpt, refTy) =>
+        val h = refTy.fold("")(_ => "is {{ ty }} that ") +
+          (if (neg) "does not have" else "has")
         val f = form match
           case HasFieldConditionForm.Field          => "field"
           case HasFieldConditionForm.InternalMethod => "internal method"
@@ -433,8 +439,8 @@ class CaseCollector extends UnitWalker {
       case HasBindingCondition(ref, neg, binding) =>
         val h = if (neg) "does not have" else "has"
         s"{{ ref }} $h a binding for {{ binding }}"
-      case ProductionCondition(nt, lhs, rhs) =>
-        s"{{ expr }} is <emu-grammar>{{ str }} : {{ str }}</emu-grammar>"
+      case ProductionCondition(expr, prod) =>
+        s"{{ expr }} is {{ expr }}"
       case PredicateCondition(xs, neg, op) =>
         if (neg) s"{{ expr }}* is/are not $op"
         else s"{{ expr }}* is/are $op"
@@ -448,8 +454,12 @@ class CaseCollector extends UnitWalker {
           val n = if (neg) " not" else ""
           s"{{ expr }} is${n} in the inclusive interval from {{ expr }} to {{ expr }}"
         else s"{{ expr }} ≤ {{ expr }} ≤ {{ expr }}"
-      case ContainsCondition(list, neg, expr) =>
-        val c = if (neg) "does not contain" else "contains"
+      case ContainsCondition(list, neg, expr, isIncludeForm) =>
+        val c =
+          if (isIncludeForm)
+            if (neg) "does not include the element" else "includes the element"
+          else if (neg) "does not contain"
+          else "contains"
         s"{{ expr }} $c {{ expr }}"
       case CompoundCondition(left, CompoundConditionOperator.Imply, right) =>
         s"if {{ expr }}, then {{ expr }}"

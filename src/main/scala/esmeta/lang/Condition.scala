@@ -23,12 +23,15 @@ case class TypeCheckCondition(
 ) extends Condition
 
 // field inclusion conditions
+// `refTy` is the type of `ref` given with a relative clause such as
+// `_x_ is an Object that has a [[Value]] internal slot`
 case class HasFieldCondition(
   ref: Reference,
   negation: Boolean,
   field: List[Expression],
   form: HasFieldConditionForm,
   tyOpt: Option[Type] = None,
+  refTy: Option[Type] = None,
 ) extends Condition
 enum HasFieldConditionForm:
   case Field, InternalSlot, InternalMethod
@@ -42,11 +45,10 @@ case class HasBindingCondition(
 
 // production condition such as
 // `|Declaration| is <emu-grammar>Declaration: HoistableDeclaration</emu-grammar>`
-// XXX use production literal?
+// or `|ExportDeclaration| is `export` |VariableStatement|` (inline form)
 case class ProductionCondition(
-  ntLiteral: Expression,
-  lhsName: String,
-  rhsName: String,
+  expr: Expression,
+  prod: ProductionLiteral,
 ) extends Condition
 
 // predicate condition
@@ -89,10 +91,12 @@ case class InclusiveIntervalCondition(
 ) extends Condition
 
 // `contains` conditions
+// or `includes the element` conditions (include form)
 case class ContainsCondition(
   list: Expression,
   negation: Boolean,
   target: ContainsConditionTarget,
+  isIncludeForm: Boolean,
 ) extends Condition
 enum ContainsConditionTarget extends LangElem:
   case Expr(expr: Expression)

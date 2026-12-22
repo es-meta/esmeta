@@ -394,6 +394,10 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       """sdo-call %0 = (grammar-symbol |Identifier|)->Contains(x)
       |let x = %0""".stripMargin,
       // -----------------------------------------------------------------------
+      invokeSDOExprContainsResult ->
+      """sdo-call %0 = (grammar-symbol |Identifier|)->Contains(x)
+      |let x = %0""".stripMargin,
+      // -----------------------------------------------------------------------
       riaCheckExpr ->
       """call %0 = clo<"ToObject">((+ x x), (- x))
       |assert (? %0: Completion)
@@ -607,10 +611,16 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       hasMultipleFieldsCond ->
       "assert (&& (&& (exists x.Value) (exists x.Value)) (exists x.Value))",
       noHasFieldCond -> "assert (! (exists x.Value))",
+      typedHasFieldCond ->
+      "assert (&& (? x: Record[Base]) (exists x.Value))",
       hasBindingCond -> "assert (exists x.__MAP__[x])",
       noHasBindingCond -> "assert (! (exists x.__MAP__[x]))",
       prodCond ->
       "assert (? (grammar-symbol |Identifier|): Ast[Identifier[0]])",
+      multiSymbolProdCond -> "assert (? x: Ast[ExportDeclaration[1]])",
+      optProdCond -> "assert (? x: Ast[CaseClause[0]])",
+      inlineProdCond ->
+      "assert (? (grammar-symbol |ExportDeclaration|): Ast[ExportDeclaration[1]])",
       finiteCond ->
       "assert (|| (&& (? x: Number) (! (? x: Number[-INF, +INF, NaN]))) (? x: Math | BigInt))",
       finitePluralCond ->
@@ -656,6 +666,12 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       """call %0 = clo<"__CONTAINS__">(x, x)
       |assert %0""".stripMargin,
       notContainsCond ->
+      """call %0 = clo<"__CONTAINS__">(x, x)
+      |assert (! %0)""".stripMargin,
+      includeElementCond ->
+      """call %0 = clo<"__CONTAINS__">(x, x)
+      |assert %0""".stripMargin,
+      notIncludeElementCond ->
       """call %0 = clo<"__CONTAINS__">(x, x)
       |assert (! %0)""".stripMargin,
       // -----------------------------------------------------------------------
@@ -946,7 +962,17 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
 
   /** a fixture specification with the minimum for the cases above */
   private lazy val fixture: Spec = Spec(
-    grammar = Grammar(List(Production.from("Identifier :\n  Identifier"))),
+    grammar = Grammar(
+      List(
+        Production.from("Identifier :\n  Identifier"),
+        Production.from(
+          "ExportDeclaration :\n  `export` NamedExports\n  `export` VariableStatement",
+        ),
+        Production.from(
+          "CaseClause :\n  `case` Expression `:` StatementList?",
+        ),
+      ),
+    ),
     algorithms = List(fooAlgo, barAlgo, shorthandAlgo),
     constants = List(
       Constant("msPerDay", DecimalMathValueLiteral(BigDecimal(86400000))),
