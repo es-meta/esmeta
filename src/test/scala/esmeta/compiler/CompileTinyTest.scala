@@ -611,6 +611,8 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       hasMultipleFieldsCond ->
       "assert (&& (&& (exists x.Value) (exists x.Value)) (exists x.Value))",
       noHasFieldCond -> "assert (! (exists x.Value))",
+      typedHasFieldCond ->
+      "assert (&& (? x: Record[Base]) (exists x.Value))",
       hasBindingCond -> "assert (exists x.__MAP__[x])",
       noHasBindingCond -> "assert (! (exists x.__MAP__[x]))",
       prodCond ->

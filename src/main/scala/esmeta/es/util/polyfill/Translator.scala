@@ -528,10 +528,15 @@ class Translator(spec: Spec) {
         negateIf(neg)(
           s"(function ($operand) { return $checks; })($compiledExpr)",
         )
-    case HasFieldCondition(ref, neg, field, form, opTy) =>
-      negateIf(neg)(
-        s"${pb.use(Dep.Internal("HasField"))}(${compile(pb, ref)}, ${compile(pb, field)})",
+    case HasFieldCondition(ref, neg, field, form, opTy, refTy) =>
+      val r = compile(pb, ref)
+      val has = negateIf(neg)(
+        s"${pb.use(Dep.Internal("HasField"))}($r, ${compile(pb, field)})",
       )
+      refTy.fold(has) { t =>
+        val ty = t.normalizedName.toLowerCase()
+        s"(${compileTypeCheck(pb, r, ty)} && $has)"
+      }
     case HasBindingCondition(ref, neg, binding) => unsupported(cond)
     case ProductionCondition(_, _)              => unsupported(cond)
     case PredicateCondition(expr, neg, op) =>

@@ -513,6 +513,14 @@ object LangTest {
       List(fieldLit),
       HasFieldConditionForm.InternalMethod,
     )
+  lazy val typedHasFieldCond =
+    HasFieldCondition(
+      x,
+      F,
+      List(fieldLit),
+      HasFieldConditionForm.InternalSlot,
+      refTy = Some(ty),
+    )
   lazy val hasBindingCond = HasBindingCondition(x, F, refExpr)
   lazy val noHasBindingCond = HasBindingCondition(x, T, refExpr)
   lazy val prodCond = ProductionCondition(

@@ -965,7 +965,7 @@ class Compiler(
         val e = compile(fb, expr)
         val c = tys.map(t => ETypeCheck(e, compile(t))).reduce[Expr](or(_, _))
         if (neg) not(c) else c
-      case HasFieldCondition(ref, neg, field, _, tyOpt) =>
+      case HasFieldCondition(ref, neg, field, _, tyOpt, refTy) =>
         val r = compile(fb, ref)
         val el = field.map { f =>
           val e = toRef(r, compile(fb, f))
@@ -973,7 +973,8 @@ class Compiler(
           val tc = tyOpt.fold(ex)(t => and(ex, ETypeCheck(ERef(e), compile(t))))
           if (neg) not(tc) else tc
         }
-        el.reduce(and(_, _))
+        val c = el.reduce(and(_, _))
+        refTy.fold(c)(t => and(ETypeCheck(ERef(r), compile(t)), c))
       case HasBindingCondition(ref, neg, binding) =>
         val e = exists(
           toRef(compile(fb, ref), EStr(INNER_MAP), compile(fb, binding)),

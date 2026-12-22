@@ -421,6 +421,7 @@ class StringifyTinyTest extends LangTest {
       hasFieldCond -> "_x_ has a [[Value]] internal slot",
       hasMultipleFieldsCond -> "_x_ has [[Value]], [[Value]], and [[Value]] internal slots",
       noHasFieldCond -> "_x_ does not have a [[Value]] internal method",
+      typedHasFieldCond -> "_x_ is a Base that has a [[Value]] internal slot",
       hasBindingCond -> "_x_ has a binding for _x_",
       noHasBindingCond -> "_x_ does not have a binding for _x_",
       prodCond -> "|Identifier| is <emu-grammar>Identifier : Identifier</emu-grammar>",
