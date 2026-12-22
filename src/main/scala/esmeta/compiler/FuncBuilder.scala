@@ -87,6 +87,9 @@ case class FuncBuilder(
     addInst(IAssign(x, expr))
     (x, xExpr)
 
+  /** release a temporal variable if it is the most recent one */
+  def freeTId(x: Temp): Unit = if (x.idx == tidCount - 1) tidCount -= 1
+
   /** get closure name */
   def nextCloName: String = s"$name:clo${nextCId}"
 

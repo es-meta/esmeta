@@ -794,11 +794,19 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |assert %0""".stripMargin,
       // -----------------------------------------------------------------------
       AssertStep(CompoundCondition(invokeCond, And, invokeCond)) ->
-      """call %1 = clo<"ToObject">((+ x x), (- x))
-      |%0 = %1
-      |if %0 {
+      """call %0 = clo<"ToObject">((+ x x), (- x))
+      |%1 = %0
+      |if %1 {
       |  call %2 = clo<"ToObject">((+ x x), (- x))
-      |  %0 = %2
+      |  %1 = %2
+      |}
+      |assert %1""".stripMargin,
+      // -----------------------------------------------------------------------
+      AssertStep(CompoundCondition(exprCond, And, containsCond)) ->
+      """%0 = x
+      |if %0 {
+      |  call %1 = clo<"__CONTAINS__">(x, x)
+      |  %0 = %1
       |}
       |assert %0""".stripMargin,
       // -----------------------------------------------------------------------

@@ -4,6 +4,15 @@ def <AUX>:__CONTAINS__(
 ): Boolean = {
   let i = 0
   let len = (sizeof list)
+  // a String contains another String as its substring
+  if (&& (? list: String) (? elem: String)) {
+    let n = (sizeof elem)
+    while (! (< len (+ i n))) {
+      if (= (substring list i (+ i n)) elem) return true
+      i = (+ i 1)
+    }
+    return false
+  }
   while (< i len) {
     if (= list[i] elem) return true
     i = (+ i 1)
