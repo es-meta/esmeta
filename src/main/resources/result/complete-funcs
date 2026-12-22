@@ -1173,6 +1173,7 @@ HostEnsureCanCompileStrings
 HostFinalizeImportMeta
 HostGetImportMetaProperties
 HostGetSupportedImportAttributes
+HostLoadImportedModule
 HostMakeJobCallback
 HostPromiseRejectionTracker
 HostResizeArrayBuffer
@@ -2340,6 +2341,7 @@ ReturnStatement[1,0].HasCallInTailPosition
 RevalidateAtomicAccess
 RunJobs
 RunJobs:clo0
+RunJobs:clo1
 SameType
 SameValue
 SameValueNonNumber
