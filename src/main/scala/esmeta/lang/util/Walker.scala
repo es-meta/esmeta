@@ -315,13 +315,14 @@ trait Walker extends BasicWalker {
       ExpressionCondition(walk(expr))
     case TypeCheckCondition(expr, neg, ty) =>
       TypeCheckCondition(walk(expr), walk(neg), walkList(ty, walk))
-    case HasFieldCondition(ref, has, field, form, tyOpt) =>
+    case HasFieldCondition(ref, has, field, form, tyOpt, refTy) =>
       HasFieldCondition(
         walk(ref),
         walk(has),
         walkList(field, walk),
         walk(form),
         walkOpt(tyOpt, walk),
+        walkOpt(refTy, walk),
       )
     case HasBindingCondition(ref, has, binding) =>
       HasBindingCondition(walk(ref), walk(has), walk(binding))

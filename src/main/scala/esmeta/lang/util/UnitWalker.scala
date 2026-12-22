@@ -261,9 +261,9 @@ trait UnitWalker extends BasicUnitWalker {
       walk(expr)
     case TypeCheckCondition(expr, neg, ty) =>
       walk(expr); walk(neg); walkList(ty, walk)
-    case HasFieldCondition(ref, neg, field, form, tyOpt) =>
+    case HasFieldCondition(ref, neg, field, form, tyOpt, refTy) =>
       walk(ref); walk(neg); walkList(field, walk); walk(form);
-      walkOpt(tyOpt, walk)
+      walkOpt(tyOpt, walk); walkOpt(refTy, walk)
     case HasBindingCondition(ref, neg, binding) =>
       walk(ref); walk(neg); walk(binding)
     case ProductionCondition(expr, prod) =>

@@ -774,8 +774,10 @@ class Stringifier(detail: Boolean, location: Boolean) {
             given Rule[List[Type]] = listNamedSepRule(left, namedSep)
             app >> ty
         }
-      case HasFieldCondition(ref, neg, field, form, tyOpt) =>
-        app >> ref >> hasStr(neg)
+      case HasFieldCondition(ref, neg, field, form, tyOpt, refTy) =>
+        app >> ref
+        refTy.fold(app)(app >> " is " >> _ >> " that")
+        app >> hasStr(neg)
         if (field.length > 1)
           given Rule[List[Expression]] = listNamedSepRule(namedSep = "and")
           app >> field >> " "

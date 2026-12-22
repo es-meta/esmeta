@@ -1083,6 +1083,8 @@ trait Parsers extends IndentParsers {
     }
 
   // field inclusion conditions
+  // Ex: _x_ has a [[Value]] internal slot
+  // Ex: _x_ is an Object that has a [[Value]] internal slot
   lazy val hasFieldCond: PL[HasFieldCondition] =
     lazy val field =
       indefArticle ~> expr ^^ { List(_) } | repsep(expr, sep("and"))
@@ -1094,8 +1096,10 @@ trait Parsers extends IndentParsers {
       "internal slot" ^^^ InternalSlot
 
     lazy val fieldType = opt("whose value is" ~ indefArticle ~> langType)
-    (ref <~ opt("also")) ~ hasNeg ~ field ~ (form <~ opt("s")) ~ fieldType ^^ {
-      case r ~ n ~ f ~ m ~ t => HasFieldCondition(r, n, f, m, t)
+    lazy val refType = opt("is" ~> singleLangType <~ "that")
+    (ref <~ opt("also")) ~ refType ~ hasNeg ~ field ~ (form <~ opt("s")) ~
+    fieldType ^^ {
+      case r ~ rt ~ n ~ f ~ m ~ t => HasFieldCondition(r, n, f, m, t, rt)
     }
 
   // binding includsion conditions

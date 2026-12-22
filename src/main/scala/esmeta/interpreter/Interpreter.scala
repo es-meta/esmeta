@@ -400,17 +400,17 @@ class Interpreter(
   ): MMap[Local, Value] = {
     val func = callee.func
     val map = MMap[Local, Value]()
+    // XXX Handle GeneratorStart <-> GeneratorResume arith mismatch
+    def mismatch(error: => InterpreterError): Unit = callee match
+      case _: Cont =>
+      case _       => throw error
     @tailrec
     def aux(idx: Int, ps: List[Param], as: List[Value]): Unit = (ps, as) match {
       case (Nil, Nil) =>
       case (Param(lhs, ty, optional, _) :: pl, Nil) =>
         if (optional) aux(idx + 1, pl, Nil)
-        else RemainingParams(ps)
-      case (Nil, args) =>
-        // XXX Handle GeneratorStart <-> GeneratorResume arith mismatch
-        callee match
-          case _: Cont =>
-          case _       => throw RemainingArgs(args)
+        else mismatch(RemainingParams(ps))
+      case (Nil, args) => mismatch(RemainingArgs(args))
       case (param :: pl, arg :: al) =>
         map += param.lhs -> arg
         if (tyCheck) typeChecker.paramTyCheck(caller, func, idx, param, arg)

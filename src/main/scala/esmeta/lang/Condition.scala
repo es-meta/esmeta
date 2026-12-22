@@ -23,12 +23,15 @@ case class TypeCheckCondition(
 ) extends Condition
 
 // field inclusion conditions
+// `refTy` is the type of `ref` given with a relative clause such as
+// `_x_ is an Object that has a [[Value]] internal slot`
 case class HasFieldCondition(
   ref: Reference,
   negation: Boolean,
   field: List[Expression],
   form: HasFieldConditionForm,
   tyOpt: Option[Type] = None,
+  refTy: Option[Type] = None,
 ) extends Condition
 enum HasFieldConditionForm:
   case Field, InternalSlot, InternalMethod

@@ -426,8 +426,9 @@ class CaseCollector extends UnitWalker {
       case TypeCheckCondition(expr, neg, ty) =>
         if (neg) s"{{ expr }} is not {{ ty }}*"
         else s"{{ expr }} is {{ ty }}*"
-      case HasFieldCondition(ref, neg, field, form, tyOpt) =>
-        val h = if (neg) "does not have" else "has"
+      case HasFieldCondition(ref, neg, field, form, tyOpt, refTy) =>
+        val h = refTy.fold("")(_ => "is {{ ty }} that ") +
+          (if (neg) "does not have" else "has")
         val f = form match
           case HasFieldConditionForm.Field          => "field"
           case HasFieldConditionForm.InternalMethod => "internal method"
