@@ -42,7 +42,7 @@ trait TypeGuardDecl { self: TyChecker =>
       else
         TypeGuard(for {
           (tty, p) <- map
-          if ty `overlaps` tty.ty
+          if TargetType.from(ty).contains(tty)
         } yield tty -> this.lookup(tty.ty))
 
     def fieldLookup(fld: String, baseTy: ValueTy): TypeGuard =
@@ -118,15 +118,15 @@ trait TypeGuardDecl { self: TyChecker =>
 
     def ||(that: TypeGuard)(lty: ValueTy, rty: ValueTy): TypeGuard =
       val (lttys, rttys) = (this.ttys, that.ttys)
+      val (lpossible, rpossible) = (TargetType.from(lty), TargetType.from(rty))
       val ttys =
-        lttys.filter(k => !(k.ty `overlaps` rty) || rttys.contains(k)) ++
-        rttys.filter(k => !(k.ty `overlaps` lty) || lttys.contains(k))
+        lttys.filter(k => !rpossible.contains(k) || rttys.contains(k)) ++
+        rttys.filter(k => !lpossible.contains(k) || lttys.contains(k))
       TypeGuard((for {
         tty <- ttys.toList
-        ty = lty || rty
         prop = (this(tty.ty), that(tty.ty)) match
-          case (l, r) if (lty && tty.ty).isBottom => r
-          case (l, r) if (rty && tty.ty).isBottom => l
+          case (l, r) if !lpossible.contains(tty) => r
+          case (l, r) if !rpossible.contains(tty) => l
           case (l, r)                             => l || r
         if !prop.isTop
       } yield tty -> prop).toMap)
@@ -190,8 +190,10 @@ trait TypeGuardDecl { self: TyChecker =>
     /** the target types, built once, since `set` is fixed */
     val all: Set[TargetType] = set.map(new TargetType(_))
 
-    def from(givenTy: ValueTy): Set[TargetType] =
+    /** the target types that overlap with a given type */
+    val from: ValueTy => Set[TargetType] = cached { givenTy =>
       all.filter(tty => givenTy `overlaps` tty.ty)
+    }
   }
 
   case class TypeProp(
