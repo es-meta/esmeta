@@ -826,6 +826,24 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |} else {
       |  let x = x
       |}""".stripMargin,
+      // -----------------------------------------------------------------------
+      RepeatStep(RepeatStep.LoopCondition.While(invokeCond), blockStep) ->
+      """%0 = true
+      |while %0 {
+      |  call %1 = clo<"ToObject">((+ x x), (- x))
+      |  if %1 {
+      |    let x = x
+      |  } else %0 = false
+      |}""".stripMargin,
+      // -----------------------------------------------------------------------
+      RepeatStep(RepeatStep.LoopCondition.Until(invokeCond), blockStep) ->
+      """%0 = true
+      |while %0 {
+      |  call %1 = clo<"ToObject">((+ x x), (- x))
+      |  if (! %1) {
+      |    let x = x
+      |  } else %0 = false
+      |}""".stripMargin,
     )
 
     // -------------------------------------------------------------------------

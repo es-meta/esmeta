@@ -339,11 +339,24 @@ class Compiler(
       )
     case RepeatStep(cond, body) =>
       import RepeatStep.LoopCondition.*
-      val expr = cond match
-        case NoCondition => EBool(true)
-        case While(cond) => compile(fb, cond)
-        case Until(cond) => not(compile(fb, cond))
-      fb.addInst(IWhile(expr, compileWithScope(fb, body)))
+      val (x, xExpr) = fb.newTIdWithExpr
+      val (condInst, expr) = fb.newScopeWithResult {
+        cond match
+          case NoCondition => T
+          case While(cond) => compile(fb, cond)
+          case Until(cond) => not(compile(fb, cond))
+      }
+      condInst match
+        case ISeq(Nil) =>
+          fb.freeTId(x)
+          fb.addInst(IWhile(expr, compileWithScope(fb, body)))
+        // re-evaluate the instructions of the condition in each iteration
+        case _ =>
+          val loopBody = fb.newScope {
+            fb.addInst(condInst)
+            fb.addInst(IIf(expr, compileWithScope(fb, body), IAssign(x, F)))
+          }
+          fb.addInst(IAssign(x, T), IWhile(xExpr, loopBody))
     case ForEachStep(ty, variable, expr, forward, body) =>
       val (i, iExpr) = fb.newTIdWithExpr
       val (list, listExpr) = fb.newTIdWithExpr
@@ -1098,22 +1111,21 @@ class Compiler(
         import CompoundConditionOperator.*
         val l = compile(fb, left)
         val (x, xExpr) = fb.newTIdWithExpr
-        var r: Expr = EUndef()
-        fb.newScope { r = compile(fb, right) } match
-          case ISeq(Nil) =>
+        fb.newScopeWithResult(compile(fb, right)) match
+          case (ISeq(Nil), r) =>
             fb.freeTId(x)
             op match
               case And   => and(l, r)
               case Or    => or(l, r)
               case Imply => or(not(l), r)
           // evaluate the instructions of the right operand only when needed
-          case rInst =>
+          case (rInst, r) =>
             val evalRight = fb.newScope(fb.addInst(rInst, IAssign(x, r)))
             fb.addInst(IAssign(x, l))
             fb.addInst(op match
               case And   => IIf(xExpr, evalRight, emptyInst)
               case Or    => IIf(xExpr, emptyInst, evalRight)
-              case Imply => IIf(xExpr, evalRight, IAssign(x, EBool(true))),
+              case Imply => IIf(xExpr, evalRight, IAssign(x, T)),
             )
             xExpr
       case MetaCondition(name, _) =>
