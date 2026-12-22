@@ -458,7 +458,11 @@ object LangTest {
   lazy val bigint = BigIntLiteral(BigInt("1000000000000000000000000"))
   lazy val two = DecimalMathValueLiteral(BigDecimal(2))
   lazy val six = DecimalMathValueLiteral(BigDecimal(6))
-  lazy val prodLit = ProductionLiteral("Identifier", "Identifier")
+  def mkProd(str: String) = spec.Production.from(str)
+  lazy val prodLit = ProductionLiteral(
+    mkProd("Identifier : Identifier"),
+    ProductionLiteralForm.InstanceOf,
+  )
   lazy val posInfMathVal = PositiveInfinityMathValueLiteral()
   lazy val negInfMathVal = NegativeInfinityMathValueLiteral()
   lazy val trueLit = TrueLiteral()
@@ -511,19 +515,27 @@ object LangTest {
     )
   lazy val hasBindingCond = HasBindingCondition(x, F, refExpr)
   lazy val noHasBindingCond = HasBindingCondition(x, T, refExpr)
-  lazy val prodCond =
-    ProductionCondition(nt, "Identifier", List("Identifier"), F)
+  lazy val prodCond = ProductionCondition(
+    nt,
+    ProductionLiteral(mkProd("Identifier : Identifier")),
+  )
   lazy val multiSymbolProdCond = ProductionCondition(
     refExpr,
-    "ExportDeclaration",
-    List("`export`", "VariableStatement"),
-    F,
+    ProductionLiteral(mkProd("ExportDeclaration : `export` VariableStatement")),
+  )
+  lazy val optProdCond = ProductionCondition(
+    refExpr,
+    ProductionLiteral(
+      mkProd("CaseClause : `case` Expression `:` StatementList?"),
+      ProductionLiteralForm.InstanceOf,
+    ),
   )
   lazy val inlineProdCond = ProductionCondition(
     NonterminalLiteral(None, "ExportDeclaration", Nil, false),
-    "ExportDeclaration",
-    List("`export`", "VariableStatement"),
-    T,
+    ProductionLiteral(
+      mkProd("ExportDeclaration : `export` VariableStatement"),
+      ProductionLiteralForm.Inline,
+    ),
   )
   lazy val finiteCond =
     PredicateCondition(List(refExpr), F, PredicateConditionOperator.Finite)

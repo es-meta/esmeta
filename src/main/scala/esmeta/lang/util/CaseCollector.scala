@@ -296,8 +296,13 @@ class CaseCollector extends UnitWalker {
         s"[[{{ str }}]]"
       case SymbolLiteral(sym) =>
         s"%Symbol.{{ str }}%"
-      case ProductionLiteral(lhs, rhs) =>
-        s"<emu-grammar>{{ str }} : {{ str }}</emu-grammar>"
+      case ProductionLiteral(_, form) =>
+        import ProductionLiteralForm.*
+        form match
+          case Grammar => s"<emu-grammar>{{ str }}</emu-grammar>"
+          case InstanceOf =>
+            s"an instance of the production <emu-grammar>{{ str }}</emu-grammar>"
+          case Inline => s"{{ str }}*"
       case ErrorObjectLiteral(name) =>
         s"a newly created *{{ str }}* object"
       case _: PositiveInfinityMathValueLiteral =>
@@ -433,9 +438,8 @@ class CaseCollector extends UnitWalker {
       case HasBindingCondition(ref, neg, binding) =>
         val h = if (neg) "does not have" else "has"
         s"{{ ref }} $h a binding for {{ binding }}"
-      case ProductionCondition(nt, lhs, rhs, isInlineForm) =>
-        if (isInlineForm) s"{{ expr }} is {{ str }}*"
-        else s"{{ expr }} is <emu-grammar>{{ str }} : {{ str }}*</emu-grammar>"
+      case ProductionCondition(expr, prod) =>
+        s"{{ expr }} is {{ expr }}"
       case PredicateCondition(xs, neg, op) =>
         if (neg) s"{{ expr }}* is/are not $op"
         else s"{{ expr }}* is/are $op"

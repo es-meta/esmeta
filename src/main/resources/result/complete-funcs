@@ -421,6 +421,7 @@ CaseBlock[1,3].LexicallyDeclaredNames
 CaseBlock[1,3].LexicallyScopedDeclarations
 CaseBlock[1,3].VarDeclaredNames
 CaseBlock[1,3].VarScopedDeclarations
+CaseClauseIsSelected
 CaseClause[0,0].ContainsDuplicateLabels
 CaseClause[0,0].ContainsUndefinedBreakTarget
 CaseClause[0,0].ContainsUndefinedContinueTarget

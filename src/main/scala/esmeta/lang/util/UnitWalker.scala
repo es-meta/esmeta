@@ -266,8 +266,8 @@ trait UnitWalker extends BasicUnitWalker {
       walkOpt(tyOpt, walk)
     case HasBindingCondition(ref, neg, binding) =>
       walk(ref); walk(neg); walk(binding)
-    case ProductionCondition(nt, lhs, rhs, isInlineForm) =>
-      walk(nt); walk(lhs); walkList(rhs, walk); walk(isInlineForm)
+    case ProductionCondition(expr, prod) =>
+      walk(expr); walk(prod)
     case PredicateCondition(exprs, neg, op) =>
       walkList(exprs, walk); walk(neg); walk(op)
     case IsAreCondition(ls, neg, rs) =>

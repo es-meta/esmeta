@@ -616,6 +616,7 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       prodCond ->
       "assert (? (grammar-symbol |Identifier|): Ast[Identifier[0]])",
       multiSymbolProdCond -> "assert (? x: Ast[ExportDeclaration[1]])",
+      optProdCond -> "assert (? x: Ast[CaseClause[0]])",
       inlineProdCond ->
       "assert (? (grammar-symbol |ExportDeclaration|): Ast[ExportDeclaration[1]])",
       finiteCond ->
@@ -956,6 +957,9 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
         Production.from("Identifier :\n  Identifier"),
         Production.from(
           "ExportDeclaration :\n  `export` NamedExports\n  `export` VariableStatement",
+        ),
+        Production.from(
+          "CaseClause :\n  `case` Expression `:` StatementList?",
         ),
       ),
     ),

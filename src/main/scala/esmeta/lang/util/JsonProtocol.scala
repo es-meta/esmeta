@@ -2,6 +2,7 @@ package esmeta
 package lang
 package util
 
+import esmeta.spec.Production
 import esmeta.util.*
 import esmeta.util.BaseUtils.*
 import io.circe.*, io.circe.syntax.*, io.circe.generic.semiauto.*
@@ -202,6 +203,10 @@ object JsonProtocol extends BasicJsonProtocol {
   given Encoder[StringLiteralForm] = deriveEncoderWithType
   given Decoder[FieldLiteral] = deriveDecoderWithType
   given Encoder[FieldLiteral] = deriveEncoderWithType
+  given Decoder[Production] = decoderWithParser(Production.from)
+  given Encoder[Production] = encoderWithStringifier(_.toString)
+  given Decoder[ProductionLiteralForm] = deriveDecoderWithType
+  given Encoder[ProductionLiteralForm] = deriveEncoderWithType
   given Decoder[ProductionLiteral] = deriveDecoderWithType
   given Encoder[ProductionLiteral] = deriveEncoderWithType
   given Decoder[ErrorObjectLiteral] = deriveDecoderWithType

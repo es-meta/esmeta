@@ -910,10 +910,10 @@ class Compiler(
     case StringLiteral(s, _) => EStr(s)
     case FieldLiteral(field) => EStr(field)
     case SymbolLiteral(sym)  => toERef(GLOBAL_SYMBOL, EStr(sym))
-    case ProductionLiteral(lhsName, rhsName) =>
-      getProductionData(lhsName, rhsName) match
+    case lit: ProductionLiteral =>
+      getProductionData(lit) match
         case Some((lhs, rhsIdx)) =>
-          ESyntactic(lhsName, lhs.params.map(_ => true), rhsIdx, Vector.empty)
+          ESyntactic(lhs.name, lhs.params.map(_ => true), rhsIdx, Vector.empty)
         case None =>
           EYet(lit.toString(true, false))
     case ErrorObjectLiteral(name) =>
@@ -979,19 +979,15 @@ class Compiler(
           toRef(compile(fb, ref), EStr(INNER_MAP), compile(fb, binding)),
         )
         if (neg) not(e) else e
-      // XXX need to be generalized?
-      case ProductionCondition(nt, lhsName, rhs, _) =>
-        val base = compile(fb, nt)
-        val rhsName = rhs.map(_.stripPrefix("`").stripSuffix("`")).mkString
-        getProductionData(lhsName, rhsName) match
-          case Some((_, rhsIdx)) =>
-            val bindings = rhs match
-              case List(name) => List((name, base, Some(0)))
-              case _ =>
-                val nts = grammar.nameMap(lhsName).rhsVec(rhsIdx).nts
-                nts.zipWithIndex.map((x, idx) => (x.name, base, Some(idx)))
-            fb.ntBindings ++= bindings
-            ETypeCheck(base, IRType(AstT(lhsName, rhsIdx)))
+      case ProductionCondition(expr, prod) =>
+        val base = compile(fb, expr)
+        getProductionData(prod) match
+          case Some((lhs, rhsIdx)) =>
+            val nts = grammar.nameMap(lhs.name).rhsVec(rhsIdx).nts
+            fb.ntBindings ++= nts.zipWithIndex.map {
+              case (x, idx) => (x.name, base, Some(idx))
+            }
+            ETypeCheck(base, IRType(AstT(lhs.name, rhsIdx)))
           case None => EYet(cond.toString(true, false))
       case PredicateCondition(exprs, neg, op) =>
         import PredicateConditionOperator.*
@@ -1256,15 +1252,15 @@ class Compiler(
   }
 
   /** production helpers */
-  def getProductionData(lhsName: String, rhsName: String): Option[(Lhs, Int)] =
-    val prod = grammar.nameMap(lhsName)
-    val rhsVec = prod.rhsVec.zipWithIndex.filter {
-      case (rhs, _) if rhsName == "[empty]" => rhs.isEmpty
-      case (rhs, _)                         => rhs.allNames contains rhsName
-    }
-    rhsVec match
-      case (rhs, idx) :: Nil => Some(prod.lhs, idx)
-      case _                 => None
+  def getProductionData(lit: ProductionLiteral): Option[(Lhs, Int)] =
+    val name = lit.lhsName
+    val idxs = for {
+      rhsName <- lit.rhs.allNames
+      (rhsIdx, _) <- grammar.idxMap.get(s"$name:$rhsName")
+    } yield rhsIdx
+    idxs.distinct match
+      case List(rhsIdx) => Some(grammar.nameMap(name).lhs, rhsIdx)
+      case _            => None
 
   /** literal helpers */
   def zero = EMath(BigDecimal(0, UNLIMITED))

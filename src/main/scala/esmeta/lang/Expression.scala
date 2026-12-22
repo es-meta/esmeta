@@ -1,6 +1,7 @@
 package esmeta.lang
 
 import esmeta.lang.util.*
+import esmeta.spec.{Production, Rhs}
 import esmeta.util.DoubleEquals
 
 // metalanguage expressions
@@ -335,8 +336,21 @@ enum StringLiteralForm:
 case class FieldLiteral(name: String) extends Literal
 
 // production literals
-// XXX need to be generalized?
-case class ProductionLiteral(lhs: String, rhs: String) extends Literal
+// `prod` is a production with a single alternative, parsed by the grammar
+// parser of the specification (esmeta.spec.util.Parser)
+case class ProductionLiteral(
+  prod: Production,
+  form: ProductionLiteralForm = ProductionLiteralForm.Grammar,
+) extends Literal {
+  def lhsName: String = prod.lhs.name
+  def rhs: Rhs = prod.rhsVec.head
+}
+
+// Grammar: <emu-grammar>Statement : LabelledStatement</emu-grammar>
+// InstanceOf: an instance of the production <emu-grammar>...</emu-grammar>
+// Inline: `export` |VariableStatement|
+enum ProductionLiteralForm:
+  case Grammar, InstanceOf, Inline
 
 // error object literals
 case class ErrorObjectLiteral(name: String) extends Literal

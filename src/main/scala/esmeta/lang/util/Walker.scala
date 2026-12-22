@@ -283,6 +283,7 @@ trait Walker extends BasicWalker {
 
   def walk(lit: Literal): Literal = lit
   def walk(flit: FieldLiteral): FieldLiteral = flit
+  def walk(plit: ProductionLiteral): ProductionLiteral = plit
 
   def walk(invoke: InvokeExpression): InvokeExpression = invoke match {
     case InvokeAbstractOperationExpression(name, args, tag) =>
@@ -324,8 +325,8 @@ trait Walker extends BasicWalker {
       )
     case HasBindingCondition(ref, has, binding) =>
       HasBindingCondition(walk(ref), walk(has), walk(binding))
-    case ProductionCondition(nt, lhs, rhs, isInlineForm) =>
-      ProductionCondition(walk(nt), lhs, rhs, walk(isInlineForm))
+    case ProductionCondition(expr, prod) =>
+      ProductionCondition(walk(expr), walk(prod))
     case PredicateCondition(exprs, neg, op) =>
       PredicateCondition(walkList(exprs, walk), neg, walk(op))
     case IsAreCondition(ls, neg, rs) =>
