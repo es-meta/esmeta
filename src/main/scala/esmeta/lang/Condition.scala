@@ -42,11 +42,10 @@ case class HasBindingCondition(
 
 // production condition such as
 // `|Declaration| is <emu-grammar>Declaration: HoistableDeclaration</emu-grammar>`
-// XXX use production literal?
+// or `|ExportDeclaration| is `export` |VariableStatement|` (inline form)
 case class ProductionCondition(
-  ntLiteral: Expression,
-  lhsName: String,
-  rhsName: String,
+  expr: Expression,
+  prod: ProductionLiteral,
 ) extends Condition
 
 // predicate condition
@@ -89,10 +88,12 @@ case class InclusiveIntervalCondition(
 ) extends Condition
 
 // `contains` conditions
+// or `includes the element` conditions (include form)
 case class ContainsCondition(
   list: Expression,
   negation: Boolean,
   target: ContainsConditionTarget,
+  isIncludeForm: Boolean,
 ) extends Condition
 enum ContainsConditionTarget extends LangElem:
   case Expr(expr: Expression)
