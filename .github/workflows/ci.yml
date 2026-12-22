@@ -62,8 +62,11 @@ jobs:
     - name: Setup SBT
       uses: sbt/setup-sbt@v1
 
+    # `update` resolves the library dependencies as well. All jobs share one sbt
+    # cache key and the first job to finish saves it, so this (fastest) job must
+    # not save a cache without the libraries.
     - name: Check code format
-      run: sbt formatCheck
+      run: sbt update formatCheck
 
     - name: Report status
       if: failure()
