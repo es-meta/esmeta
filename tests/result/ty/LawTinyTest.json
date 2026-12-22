@@ -9,6 +9,7 @@
   "every component of `Any` is top" : true,
   "int lattice laws" : true,
   "join across representations" : true,
+  "list depth" : true,
   "list lattice laws" : true,
   "map lattice laws" : true,
   "math lattice laws" : true,

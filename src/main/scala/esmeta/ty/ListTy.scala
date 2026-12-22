@@ -59,17 +59,79 @@ enum ListTy extends TyElem with Lattice[ListTy] {
     case Bot      => false
     case Elem(ty) => l.values.forall(ty.contains(_, heap))
 
-  /** normalized type */
+  /** normalized type (with the bounded nesting depth) */
   def normalized: ListTy = this match
     case Elem(elem) if elem.isTop => Top
-    case _                        => this
+    case _                        => boundDepth(maxDepth)
+
+  /** bound the nesting depth of list types: a list type that is nested in more
+    * than `depth` list types (counting this one, and looking through record
+    * fields and map keys/values) is replaced by the top list type, which is a
+    * supertype
+    */
+  def boundDepth(depth: Int): ListTy = this match
+    case Elem(elem) =>
+      if (depth <= 0) Top
+      else if (depthOf(elem) < depth) this
+      else
+        val bounded = bound(elem, depth - 1)
+        if (bounded.isTop) Top else Elem(bounded)
+    case _ => this
 
   /** mapping function */
   def map(f: ValueTy => ValueTy): ListTy = this match
-    case Elem(elem) => Elem(f(elem))
+    case Elem(elem) => Elem(f(elem)).boundDepth(maxDepth)
     case _          => this
 }
 object ListTy extends Parser.From(Parser.listTy) {
   def apply(elem: ValueTy): ListTy = Elem(elem).normalized
   lazy val Nil: ListTy = ListTy.Elem(ValueTy.Bot)
+
+  /** maximum nesting depth of list types (cf. `RecordTy.maxFieldDepth`) */
+  lazy val maxDepth: Int = 2
+
+  /** nesting depth of list types in a value type: the maximum number of `Elem`
+    * constructors on a path, looking through record fields and map keys/values
+    * (the top list type does not count)
+    */
+  def depthOf(ty: ValueTy): Int = ty match
+    case ValueTopTy => 0
+    case v: ValueElemTy =>
+      depthOf(v.list) max depthOf(v.record) max depthOf(v.map)
+  def depthOf(ty: ListTy): Int = ty match
+    case Elem(elem) => 1 + depthOf(elem)
+    case _          => 0
+  def depthOf(ty: RecordTy): Int = ty match
+    case RecordTy.Top => 0
+    case RecordTy.Elem(map) =>
+      map.valuesIterator
+        .flatMap(_.map.valuesIterator)
+        .map(b => depthOf(b.value))
+        .maxOption
+        .getOrElse(0)
+  def depthOf(ty: MapTy): Int = ty match
+    case MapTy.Elem(key, value) => depthOf(key) max depthOf(value)
+    case _                      => 0
+
+  /** bound the nesting depth of list types in a value type by `depth` */
+  def bound(ty: ValueTy, depth: Int): ValueTy = ty match
+    case v: ValueElemTy if depthOf(v) > depth =>
+      v.copy(
+        list = v.list.boundDepth(depth),
+        record = bound(v.record, depth),
+        map = bound(v.map, depth),
+      ).norm
+    case _ => ty
+  private def bound(ty: RecordTy, depth: Int): RecordTy = ty match
+    case RecordTy.Top => ty
+    case RecordTy.Elem(map) =>
+      RecordTy.Elem(map.map { (t, fm) =>
+        t -> FieldMap(fm.map.map { (f, b) =>
+          f -> b.copy(value = bound(b.value, depth))
+        })
+      })
+  private def bound(ty: MapTy, depth: Int): MapTy = ty match
+    case MapTy.Elem(key, value) =>
+      MapTy.Elem(bound(key, depth), bound(value, depth)).normalized
+    case _ => ty
 }
