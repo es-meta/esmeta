@@ -629,8 +629,22 @@ class Stringifier(detail: Boolean, location: Boolean) {
         }
       case FieldLiteral(name) => app >> "[[" >> name >> "]]"
       case SymbolLiteral(sym) => app >> "%Symbol." >> sym >> "%"
-      case ProductionLiteral(lhs, rhs) =>
-        app >> "<emu-grammar>" >> lhs >> " : " >> rhs >> "</emu-grammar>"
+      case lit @ ProductionLiteral(prod, form) =>
+        import ProductionLiteralForm.*
+        import esmeta.spec.{Terminal, Nonterminal}
+        form match
+          case Inline =>
+            val symbols = lit.rhs.symbols.map {
+              case Terminal(term)       => s"`$term`"
+              case Nonterminal(name, _) => s"|$name|"
+              case symbol               => symbol.toString
+            }
+            app >> symbols.mkString(" ")
+          case _ =>
+            if (form == InstanceOf) app >> "an instance of the production "
+            app >> "<emu-grammar>"
+            app >> s"${prod.lhs} ${prod.kind} ${lit.rhs}"
+            app >> "</emu-grammar>"
       case ErrorObjectLiteral(name) =>
         app >> "a newly created *" >> name >> "* object"
       case _: PositiveInfinityMathValueLiteral => app >> "+∞"
@@ -698,7 +712,10 @@ class Stringifier(detail: Boolean, location: Boolean) {
             tag,
           ) =>
         // XXX handle Contains, Contains always takes one argument
-        if (name == "Contains") app >> base >> " Contains " >> args.head
+        if (name == "Contains") {
+          article.foreach(a => app >> a >> " ")
+          app >> base >> " Contains " >> args.head
+        }
         // Otherwise
         else {
           given Rule[List[Expression]] = argsRule(showNoArg = false)
@@ -774,10 +791,8 @@ class Stringifier(detail: Boolean, location: Boolean) {
       case HasBindingCondition(ref, neg, binding) =>
         app >> ref >> hasStr(neg)
         app >> "a binding for " >> binding
-      case ProductionCondition(nt, lhs, rhs) =>
-        app >> nt >> " is " >> "<emu-grammar>"
-        app >> lhs >> " : " >> rhs
-        app >> "</emu-grammar>"
+      case ProductionCondition(expr, prod) =>
+        app >> expr >> " is " >> prod
       case PredicateCondition(xs, neg, op) =>
         // TODO is/has
         xs match {
@@ -817,8 +832,14 @@ class Stringifier(detail: Boolean, location: Boolean) {
           app >> " in the inclusive interval from " >> from
           app >> " to " >> to
         else app >> from >> " ≤ " >> left >> " ≤ " >> to
-      case ContainsCondition(list, neg, expr) =>
-        app >> list >> (if (neg) " does not contain " else " contains ") >> expr
+      case ContainsCondition(list, neg, expr, isIncludeForm) =>
+        val verb =
+          if (isIncludeForm)
+            if (neg) " does not include the element "
+            else " includes the element "
+          else if (neg) " does not contain "
+          else " contains "
+        app >> list >> verb >> expr
       case CompoundCondition(_, op, _) =>
         import CompoundConditionOperator.*
 

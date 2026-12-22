@@ -6,14 +6,14 @@
     - syntactic: 205
   - extended productions for web: 29
 - algorithms: 2909
-  - complete: 2553 (87.76%)
-  - equals: 2684 (92.27%)
-- algorithm steps: 22863
-  - complete: 22160 (96.93%)
+  - complete: 2561 (88.04%)
+  - equals: 2688 (92.40%)
+- algorithm steps: 22893
+  - complete: 22197 (96.96%)
 - types: 8381
   - known: 7486 (89.32%)
   - yet: 208 (2.48%)
 - constants: 7
 - tables: 95
-- type model: 113
+- type model: 114
 - intrinsics: 102

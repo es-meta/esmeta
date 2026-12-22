@@ -9,8 +9,9 @@
   },
   "devDependencies": {
     "js-yaml": "^4.1.0",
-    "test262-harness": "^10.0.0",
-    "webpack": "^5.104.0",
-    "webpack-cli": "^6.0.1"
+    "test262-harness": "^10.0.0"
+  },
+  "overrides": {
+    "cookie": "^0.7.0"
   }
 }

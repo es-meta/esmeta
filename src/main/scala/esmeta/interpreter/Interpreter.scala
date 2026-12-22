@@ -155,6 +155,7 @@ class Interpreter(
       }
     case IPrint(expr) =>
       val v = eval(expr)
+      st.stdout :+= (v match { case Str(s) => s; case _ => st.getString(v) })
       if (!TEST_MODE) println(st.getString(v))
     case INop() => /* do nothing */
   }
@@ -182,7 +183,7 @@ class Interpreter(
       eval(base).asAst match
         case syn: Syntactic =>
           getSdo((syn, method)) match
-            case Some((ast0, sdo)) =>
+            case Some((ast0: Syntactic, sdo)) =>
               val vs = args.map(eval)
               val newLocals = getLocals(
                 sdo.irFunc.params,
@@ -192,7 +193,12 @@ class Interpreter(
               )
               st.callStack ::= CallContext(st.context, lhs)
               st.context = createContext(call, sdo, newLocals, st.context)
-            case None => throw InvalidAstField(syn, Str(method))
+            case _ =>
+              // chain productions ending with lexical nodes
+              syn.chains.last match
+                case lex: Lexical =>
+                  setCallResult(lhs, Interpreter.eval(lex, method))
+                case _ => throw InvalidAstField(syn, Str(method))
         case lex: Lexical =>
           setCallResult(lhs, Interpreter.eval(lex, method))
   }
@@ -289,7 +295,7 @@ class Interpreter(
           val radix = radixOpt.fold(10)(e => eval(e).asInt)
           Str(toStringHelper(d, radix))
         case (Number(d), ToNumber | ToApproxNumber) => Number(d)
-        case (Number(n), ToBigInt) => BigInt(BigDecimal.exact(n).toBigInt)
+        case (Number(n), ToBigInt)                  => Math(n).toBigInt
         // big integer
         case (BigInt(n), ToMath) => Math(n)
         case (BigInt(n), ToStr(radixOpt)) =>
@@ -317,7 +323,14 @@ class Interpreter(
       (eval(expr), eval(target)) match
         case (AstValue(_: Syntactic), GrammarSymbol("", _)) => Bool(true)
         case (AstValue(ast), GrammarSymbol(name, _)) => Bool(ast.name == name)
-        case _                                       => Bool(false)
+        // terminals are not stored in ASTs, so a node is regarded as an
+        // instance of a terminal if its production directly contains it
+        // (e.g., _body_ Contains `await` in ParseModule)
+        case (AstValue(Syntactic(name, _, rhsIdx, _)), Str(term)) =>
+          Bool(cfg.grammar.nameMap.get(name).exists { prod =>
+            prod.rhsVec(rhsIdx).ts.exists(_.term == term)
+          })
+        case _ => Bool(false)
     case ETypeCheck(expr, ty) =>
       Bool(ty.ty.contains(eval(expr), st))
     case ESizeOf(expr) =>
@@ -336,6 +349,14 @@ class Interpreter(
       Cont(func, captured.toMap, st.callStack)
     case EDebug(expr) => debug(eval(expr))
     case ERandom()    => Number(math.random())
+    case EResolvePath(base, path) =>
+      val p = eval(path).asStr
+      val file = eval(base) match { case Str(f) => Some(f); case _ => None }
+      // keep the path as it is if it is not a valid file path
+      Str(optional(resolvePath(file, p)).getOrElse(p))
+    case EReadFile(path) =>
+      val p = eval(path).asStr
+      if (java.io.File(p).isFile) Str(readFile(p)) else Undef
     case ESyntactic(name, args, rhsIdx, children) =>
       val asts = children.map(_.map(child => eval(child).asAst))
       AstValue(Syntactic(name, args, rhsIdx, asts))
