@@ -1710,7 +1710,12 @@ trait AbsTransferDecl { analyzer: TyChecker =>
           refinedV = v.refine(ty)
           _ <- modify(_.strongUpdate(x, refinedV))
           // Query with accumulated facts so earlier checks also enable guards.
-          _ <- modify(st => refine(v.guard(st.get(x).ty(using st)))(st))
+          refinedTy <- get(st => st.get(x).ty(using st))
+          prop = v.guard(refinedTy)
+          _ <- currentTarget match
+            case Some(target) if detail =>
+              refineWithLog(target, prop, refinedTy)
+            case _ => refine(prop)
         } yield ()
 
     def toBase(
