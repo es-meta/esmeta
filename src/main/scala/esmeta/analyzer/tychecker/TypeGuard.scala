@@ -439,7 +439,8 @@ trait TypeGuardDecl { self: TyChecker =>
 
     // simple explanation is bigger (imprecise)
     def <=(that: Provenance): Boolean = {
-      if this == Bot then true
+      if this == that then true
+      else if this == Bot then true
       else if that == Bot then false
       else if this == Top then false
       else if that == Top then true
@@ -460,7 +461,9 @@ trait TypeGuardDecl { self: TyChecker =>
           case _ => false
     }
 
-    def ||(that: Provenance): Provenance = {
+    def ||(that: Provenance): Provenance = join(that).bounded
+
+    private def join(that: Provenance): Provenance = {
       if this == Bot then return that
       else if that == Bot then return this
       else if this == Top || that == Top then return Top
@@ -491,7 +494,9 @@ trait TypeGuardDecl { self: TyChecker =>
         case _ => Join(Set(this, that)).canonical
     }
 
-    def &&(that: Provenance): Provenance = {
+    def &&(that: Provenance): Provenance = meet(that).bounded
+
+    private def meet(that: Provenance): Provenance = {
       if this == Bot || that == Bot then return Bot
       else if this == Top then return that
       else if that == Top then return this
@@ -585,11 +590,25 @@ trait TypeGuardDecl { self: TyChecker =>
           )
         case _ => this
 
+    /** prepend a call to this tree. If the call site already occurs in the tree
+      * (e.g., through a recursive function), the tree is not nested again: only
+      * the type of the existing call node is updated. Hence, a call site occurs
+      * at most once on each path of a tree.
+      */
     def forReturn(call: Call, ty: ValueTy): Provenance =
       if this == Bot then Bot
       else if this == Top then Top
       else if this.existsDuplicateCall(call) then this.replaceCall(call, ty)
-      else CallPath(call, ty, this)
+      else CallPath(call, ty, this).bounded
+
+    /** bound the depth of a tree: a tree deeper than `maxDepth` is replaced by
+      * the top element (no explanation), which is above every tree in the
+      * order. With finitely many call sites, leaves, and types, there are only
+      * finitely many trees of a bounded depth because `Join` and `Meet` have
+      * sets of children.
+      */
+    def bounded: Provenance =
+      if (this != Bot && depth > maxDepth) Top else this
 
     def usedForRefine(
       target: RefinementTarget,
@@ -692,6 +711,10 @@ trait TypeGuardDecl { self: TyChecker =>
       s"${"  " * indent}RefinePoint($target)\n${child.toTree(indent + 1)}"
   }
   object Provenance {
+
+    /** maximum depth of provenance trees */
+    val maxDepth: Int = 32
+
     case object Bot extends Provenance {
       lazy val ty: ValueTy = BotT
       val INF = 1e8.toInt
