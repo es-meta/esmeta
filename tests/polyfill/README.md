@@ -88,6 +88,8 @@ Two details are easy to get wrong:
   realm. A prelude that merely calls `require` installs the polyfill into the
   host realm while the test observes its own — the require succeeds and the
   built-in still looks absent. Only inlined code reaches the test.
+  The generated modules only require each other with relative paths, so the
+  runner bundles them by itself (`bundle` in `run.js`) without a bundler.
 
 ## The baseline
 
