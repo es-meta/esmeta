@@ -4,6 +4,9 @@ def HostLoadImportedModule(
   hostDefined: Any,
   payload: Record[GraphLoadingStateRecord | PromiseCapabilityRecord],
 ): Enum[~unused~] = {
+  // NOTE: modules are cached by their paths without considering the import
+  // attributes of module requests, and they are always parsed with the current
+  // realm instead of the realm of the referrer (ESMeta supports a single realm)
   // resolve the specifier against the file of the referrer
   let base = undefined
   if (! (? referrer: Record[RealmRecord])) base = referrer.HostDefined

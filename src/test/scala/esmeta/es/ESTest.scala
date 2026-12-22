@@ -41,7 +41,6 @@ object ESTest {
 
   // parse ES modules
   lazy val moduleParser: AstFrom = spec.moduleParser
-  def parseModule(str: String): Ast = moduleParser.from(str)
   def parseModuleFile(filename: String): Ast = moduleParser.fromFile(filename)
 
   // ---------------------------------------------------------------------------
@@ -90,19 +89,15 @@ object ESTest {
   // def analyze(str: String): Semantics = analyzer(str)
 
   // tests for ES parser
-  def parseTest(ast: Ast): Ast =
+  def parseTest(ast: Ast, parser: AstFrom = scriptParser): Ast =
     // clear locations to print the AST with the grammar, not its source text
-    val newAst = parse(ast.clearLoc.toString(grammar = Some(grammar)))
+    val newAst = parser.from(ast.clearLoc.toString(grammar = Some(grammar)))
     assert(ast == newAst)
     ast
   def parseTest(str: String): Ast = parseTest(parse(str))
   def parseFileTest(filename: String): Ast = parseTest(parseFile(filename))
-  def parseModuleTest(ast: Ast): Ast =
-    val newAst = parseModule(ast.toString(grammar = Some(grammar)))
-    assert(ast == newAst)
-    ast
   def parseModuleFileTest(filename: String): Ast =
-    parseModuleTest(parseModuleFile(filename))
+    parseTest(parseModuleFile(filename), moduleParser)
 
   // tests for ES interpreter
   def checkExit(st: State): st.type = st(GLOBAL_RESULT) match

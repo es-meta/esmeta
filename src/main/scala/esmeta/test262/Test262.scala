@@ -309,33 +309,8 @@ case class Test262(
       if (test.isModule) loadHarness(test.includes).toCode
       else loadTest(filename, test.includes)
     val mainModule = if (test.isModule) Some(filename) else None
-    eval(
-      code,
-      ast,
-      filename,
-      mainModule,
-      tyCheck,
-      log,
-      detail,
-      logPW,
-      timeLimit,
-    )
-
-  // eval ECMAScript code
-  private def eval(
-    code: String,
-    ast: Ast,
-    filename: String,
-    mainModule: Option[String],
-    tyCheck: Boolean,
-    log: Boolean = false,
-    detail: Boolean = false,
-    logPW: Option[PrintWriter] = None,
-    timeLimit: Option[Int] = None,
-  ): State =
-    val st = cfg.init.from(code, ast, Some(filename), mainModule)
     Interpreter(
-      st = st,
+      st = cfg.init.from(code, ast, Some(filename), mainModule),
       tyCheck = tyCheck,
       log = log,
       detail = detail,
