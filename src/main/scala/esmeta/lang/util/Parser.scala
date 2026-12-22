@@ -891,7 +891,8 @@ trait Parsers extends IndentParsers {
     lazy val invalid =
       Set("LexicalEnvironment", "VariableEnvironment", "PrivateEnvironment")
     lazy val name = opt("the result of" | "the") ~ camel.filter(!invalid(_))
-    lazy val base = "of" ~> (thisParseNodeNtLiteral | refExpr | ntLiteral)
+    lazy val sdoBase = thisParseNodeNtLiteral | refExpr | ntLiteral
+    lazy val base = "of" ~> sdoBase
 
     // normal SDO
     lazy val normalSDOExpr =
@@ -916,32 +917,20 @@ trait Parsers extends IndentParsers {
       }
 
     // Contains SDO
+    // Ex: _body_ Contains `await`, the result of |X| Contains _y_
     lazy val containsSDOExpr =
-      calcExpr ~ ("Contains" ~> expr) ^^ {
-        case b ~ arg =>
+      opt("the result of") ~ sdoBase ~ ("Contains" ~> expr) ^^ {
+        case p ~ b ~ arg =>
           InvokeSyntaxDirectedOperationExpression(
             b,
             "Contains",
             List(arg),
-            None,
+            p,
             HtmlTag.None,
           )
       }
 
-    // Contains SDO with `the result of` (e.g., the result of |X| Contains _y_)
-    lazy val resultOfContainsSDOExpr =
-      "the result of" ~> calcExpr ^? {
-        case e @ InvokeSyntaxDirectedOperationExpression(
-              _,
-              "Contains",
-              _,
-              None,
-              _,
-            ) =>
-          e.copy(prefix = Some("the result of"))
-      }
-
-    normalSDOExpr | containsSDOExpr | resultOfContainsSDOExpr
+    normalSDOExpr | containsSDOExpr
 
   // return-if-abrupt expressions
   lazy val returnIfAbruptExpr: PL[ReturnIfAbruptExpression] =
