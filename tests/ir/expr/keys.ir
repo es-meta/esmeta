@@ -2,6 +2,8 @@
   let m = (map [Math | String, Boolean | Null] { 42 -> true, "x" -> null })[#1]
   let keys = (keys m)[#1]
   assert (= (sizeof keys) 2)
-  assert (contains keys 42)
-  assert (contains keys "x")
+  call b0 = clo<"__CONTAINS__">(keys, 42)
+  assert b0
+  call b1 = clo<"__CONTAINS__">(keys, "x")
+  assert b1
 }

@@ -48,8 +48,12 @@ case class FuncBuilder(
   var builtinBindings: Set[String] = Set()
 
   /** create a new scope with a given procedure */
-  def newScope(f: => Unit): Inst =
-    scopes.push(ListBuffer()); f; ISeq(scopes.pop().toList)
+  def newScope(f: => Unit): Inst = newScopeWithResult(f)._1
+
+  /** create a new scope with a given procedure and get its result as well */
+  def newScopeWithResult[T](f: => T): (Inst, T) =
+    scopes.push(ListBuffer()); val result = f
+    (ISeq(scopes.pop().toList), result)
 
   /** set backward edge from ir to lang */
   def withLang(lang: Syntax)(f: => Unit): Unit =
@@ -86,6 +90,9 @@ case class FuncBuilder(
     val (x, xExpr) = newTIdWithExpr
     addInst(IAssign(x, expr))
     (x, xExpr)
+
+  /** release a temporal variable if it is the most recent one */
+  def freeTId(x: Temp): Unit = if (x.idx == tidCount - 1) tidCount -= 1
 
   /** get closure name */
   def nextCloName: String = s"$name:clo${nextCId}"

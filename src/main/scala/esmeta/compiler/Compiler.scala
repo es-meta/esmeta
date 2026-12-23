@@ -10,7 +10,6 @@ import esmeta.ir.{
 }
 import esmeta.ir.util.{Walker => IRWalker}
 import esmeta.lang.*
-import esmeta.lang.util.{UnitWalker => LangUnitWalker}
 import esmeta.spec.*
 import esmeta.ty.*
 import esmeta.util.ManualInfo
@@ -329,39 +328,35 @@ class Compiler(
     case RemoveContextStep(_, _) =>
       fb.addInst(IPop(fb.newTId, EGLOBAL_EXECUTION_STACK, true))
     case AssertStep(cond) =>
-      if needsShortCircuit(cond) then
-        val (x, xExpr) = fb.newTIdWithExpr
-        fb.addInst(
-          compileShortCircuit(fb, x, cond),
-          IAssert(xExpr),
-        )
-      else fb.addInst(IAssert(compile(fb, cond)))
+      fb.addInst(IAssert(compile(fb, cond)))
     case IfStep(cond, thenStep, elseStep, _) =>
-      if needsShortCircuit(cond) then
-        val (x, xExpr) = fb.newTIdWithExpr
-        fb.addInst(
-          compileShortCircuit(fb, x, cond),
-          IIf(
-            xExpr,
-            compileWithScope(fb, thenStep),
-            elseStep.fold(emptyInst)(compileWithScope(fb, _)),
-          ),
-        )
-      else
-        fb.addInst(
-          IIf(
-            compile(fb, cond),
-            compileWithScope(fb, thenStep),
-            elseStep.fold(emptyInst)(compileWithScope(fb, _)),
-          ),
-        )
+      fb.addInst(
+        IIf(
+          compile(fb, cond),
+          compileWithScope(fb, thenStep),
+          elseStep.fold(emptyInst)(compileWithScope(fb, _)),
+        ),
+      )
     case RepeatStep(cond, body) =>
       import RepeatStep.LoopCondition.*
-      val expr = cond match
-        case NoCondition => EBool(true)
-        case While(cond) => compile(fb, cond)
-        case Until(cond) => not(compile(fb, cond))
-      fb.addInst(IWhile(expr, compileWithScope(fb, body)))
+      val (x, xExpr) = fb.newTIdWithExpr
+      val (condInst, expr) = fb.newScopeWithResult {
+        cond match
+          case NoCondition => T
+          case While(cond) => compile(fb, cond)
+          case Until(cond) => not(compile(fb, cond))
+      }
+      condInst match
+        case ISeq(Nil) =>
+          fb.freeTId(x)
+          fb.addInst(IWhile(expr, compileWithScope(fb, body)))
+        // re-evaluate the instructions of the condition in each iteration
+        case _ =>
+          val loopBody = fb.newScope {
+            fb.addInst(condInst)
+            fb.addInst(IIf(expr, compileWithScope(fb, body), IAssign(x, F)))
+          }
+          fb.addInst(IAssign(x, T), IWhile(xExpr, loopBody))
     case ForEachStep(ty, variable, expr, forward, body) =>
       val (i, iExpr) = fb.newTIdWithExpr
       val (list, listExpr) = fb.newTIdWithExpr
@@ -1101,7 +1096,9 @@ class Compiler(
         lazy val l = compile(fb, list)
         val e = target match
           case Expr(expr) =>
-            EContains(l, compile(fb, expr))
+            val (b, bExpr) = fb.newTIdWithExpr
+            fb.addInst(ICall(b, AUX_CONTAINS, List(l, compile(fb, expr))))
+            bExpr
           case WhoseField(tyOpt, fieldName, expr) =>
             val x = fb.newTId
             lazy val c = is(toStrERef(x, fieldName), compile(fb, expr))
@@ -1111,12 +1108,26 @@ class Compiler(
             compile(fb, l, tyOpt, Name(x.name), c)
         if (neg) not(e) else e
       case CompoundCondition(left, op, right) =>
-        lazy val l = compile(fb, left)
-        lazy val r = compile(fb, right)
-        op match
-          case CompoundConditionOperator.And   => and(l, r)
-          case CompoundConditionOperator.Or    => or(l, r)
-          case CompoundConditionOperator.Imply => or(not(l), r)
+        import CompoundConditionOperator.*
+        val l = compile(fb, left)
+        val (x, xExpr) = fb.newTIdWithExpr
+        fb.newScopeWithResult(compile(fb, right)) match
+          case (ISeq(Nil), r) =>
+            fb.freeTId(x)
+            op match
+              case And   => and(l, r)
+              case Or    => or(l, r)
+              case Imply => or(not(l), r)
+          // evaluate the instructions of the right operand only when needed
+          case (rInst, r) =>
+            val evalRight = fb.newScope(fb.addInst(rInst, IAssign(x, r)))
+            fb.addInst(IAssign(x, l))
+            fb.addInst(op match
+              case And   => IIf(xExpr, evalRight, emptyInst)
+              case Or    => IIf(xExpr, emptyInst, evalRight)
+              case Imply => IIf(xExpr, evalRight, IAssign(x, T)),
+            )
+            xExpr
       case MetaCondition(name, _) =>
         raise(s"polyfill DSL meta-variable cannot be compiled: $name")
     })
@@ -1190,67 +1201,6 @@ class Compiler(
     fb.backEdgeWalker(renamed, overriden = true)
     fb.addInst(renamed)
     EUndef() // NOTE: unused expression
-
-  /** evaluate a condition with short-circuit semantics and store it in `x` */
-  def compileShortCircuit(
-    fb: FuncBuilder,
-    x: Ref,
-    cond: Condition,
-  ): Inst = fb.withLang(cond) {
-    val xExpr = toERef(x)
-    import CompoundConditionOperator.*
-    fb.newScope {
-      cond match
-        case CompoundCondition(left, And, right) =>
-          fb.addInst(
-            compileShortCircuit(fb, x, left),
-            IIf(
-              xExpr,
-              compileShortCircuit(fb, x, right),
-              emptyInst,
-            ),
-          )
-        case CompoundCondition(left, Or, right) =>
-          fb.addInst(
-            compileShortCircuit(fb, x, left),
-            IIf(
-              xExpr,
-              emptyInst,
-              compileShortCircuit(fb, x, right),
-            ),
-          )
-        case CompoundCondition(left, Imply, right) =>
-          fb.addInst(
-            compileShortCircuit(fb, x, left),
-            IIf(
-              xExpr,
-              compileShortCircuit(fb, x, right),
-              // the implication vacuously holds when the premise is false
-              IAssign(x, EBool(true)),
-            ),
-          )
-        case _ => fb.addInst(IAssign(x, compile(fb, cond)))
-    }
-  }
-
-  /** check whether an invoke expression is conditionally evaluated */
-  def needsShortCircuit(cond: Condition): Boolean = cond match
-    case CompoundCondition(left, _, right) =>
-      hasInvokeExpr(right) || needsShortCircuit(left)
-    case _ => false
-
-  /** check if condition contains invoke expression */
-  def hasInvokeExpr(cond: Condition): Boolean = {
-    var found = false
-    val walker = new LangUnitWalker {
-      override def walk(invoke: InvokeExpression): Unit = invoke match
-        case InvokeAbstractOperationExpression(name, _, _)
-            if simpleOps contains name =>
-        case _ => found = true
-    }
-    walker.walk(cond)
-    found
-  }
 
   /** production helpers */
   def getProductionData(lit: ProductionLiteral): Option[(Lhs, Int)] =
