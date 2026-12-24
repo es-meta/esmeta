@@ -84,6 +84,7 @@ object BasicWalker {
   inline def visit[W, T](w: W, x: T): T = (inline erasedValue[T] match
     case _: List[t]   => x.asInstanceOf[List[t]].map(visit[W, t](w, _))
     case _: Option[t] => x.asInstanceOf[Option[t]].map(visit[W, t](w, _))
+    case _: Vector[t] => x.asInstanceOf[Vector[t]].map(visit[W, t](w, _))
     case _: (a, b) =>
       val (l, r) = x.asInstanceOf[(a, b)]
       (visit[W, a](w, l), visit[W, b](w, r))

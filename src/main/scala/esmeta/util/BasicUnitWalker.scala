@@ -84,6 +84,7 @@ object BasicUnitWalker {
   inline def visit[W, T](w: W, x: T): Unit = inline erasedValue[T] match
     case _: List[t]   => x.asInstanceOf[List[t]].foreach(visit[W, t](w, _))
     case _: Option[t] => x.asInstanceOf[Option[t]].foreach(visit[W, t](w, _))
+    case _: Vector[t] => x.asInstanceOf[Vector[t]].foreach(visit[W, t](w, _))
     case _: (a, b) =>
       val (l, r) = x.asInstanceOf[(a, b)]
       visit[W, a](w, l); visit[W, b](w, r)

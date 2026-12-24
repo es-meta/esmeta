@@ -3,8 +3,15 @@ package esmeta.ir.util
 import esmeta.util.BasicWalker
 import esmeta.ir.*
 
-/** a walker for IR */
+/** a walker for IR
+  *
+  * Each `walk` below is a hook that subclasses can override. The fields of
+  * instructions, expressions, and references are walked according to their
+  * types (see `BasicWalker`), so a new node needs no change here.
+  */
 trait Walker extends BasicWalker {
+  import Walker.given, BasicWalker.fields
+
   def walk(elem: IRElem): IRElem = elem match
     case elem: Program  => walk(elem)
     case elem: Func     => walk(elem)
@@ -42,151 +49,60 @@ trait Walker extends BasicWalker {
 
   // function parameters
   def walk(param: Param): Param =
-    val Param(name, opt, ty, specParam) = param
-    Param(walk(name), walk(opt), walk(ty), specParam)
+    val Param(name, ty, opt, specParam) = param
+    Param(walk(name), walk(ty), walk(opt), specParam)
 
   // instructions
-  def walk(inst: Inst): Inst = (inst match
-    case IExpr(expr)            => IExpr(walk(expr))
-    case ILet(lhs, expr)        => ILet(walk(lhs), walk(expr))
-    case IAssign(ref, expr)     => IAssign(walk(ref), walk(expr))
-    case IExpand(base, expr)    => IExpand(walk(base), walk(expr))
-    case IDelete(base, expr)    => IDelete(walk(base), walk(expr))
-    case IPush(from, to, front) => IPush(walk(from), walk(to), walk(front))
-    case IPop(lhs, list, front) => IPop(walk(lhs), walk(list), walk(front))
-    case IReturn(expr)          => IReturn(walk(expr))
-    case IAssert(expr)          => IAssert(walk(expr))
-    case IPrint(expr)           => IPrint(walk(expr))
-    case INop()                 => INop()
-    case ISeq(insts)            => ISeq(walkList(insts, walk))
-    case IIf(c, t, e, _)        => IIf(walk(c), walk(t), walk(e))
-    case IWhile(c, b)           => IWhile(walk(c), walk(b))
-    case ICall(l, f, as)        => ICall(walk(l), walk(f), walkList(as, walk))
-    case ISdoCall(l, b, n, as) =>
-      ISdoCall(walk(l), walk(b), walk(n), walkList(as, walk))
+  // TODO `isAbruptInst` of a walked `IIf` is reset
+  def walk(inst: Inst): Inst = (fields(this, inst) match
+    case inst: IIf => inst.copy(isAbruptInst = false)
+    case inst      => inst
   ).setLangOpt(inst.langOpt)
 
   // expressions
-  def walk(expr: Expr): Expr = (expr match
-    case EParse(code, rule) =>
-      EParse(walk(code), walk(rule))
-    case EGrammarSymbol(name, params) =>
-      EGrammarSymbol(walk(name), walkList(params, walk))
-    case ESourceText(expr) =>
-      ESourceText(walk(expr))
-    case EYet(msg) =>
-      EYet(walk(msg))
-    case ESubstring(expr, from, to) =>
-      ESubstring(walk(expr), walk(from), walkOpt(to, walk))
-    case ETrim(expr, isStarting) =>
-      ETrim(walk(expr), walk(isStarting))
-    case ERef(ref) =>
-      ERef(walk(ref))
-    case EUnary(uop, expr) =>
-      EUnary(walk(uop), walk(expr))
-    case EBinary(bop, left, right) =>
-      EBinary(walk(bop), walk(left), walk(right))
-    case EVariadic(vop, exprs) =>
-      EVariadic(walk(vop), walkList(exprs, walk))
-    case EMathOp(mop, exprs) =>
-      EMathOp(walk(mop), walkList(exprs, walk))
-    case EConvert(cop, expr) =>
-      EConvert(walk(cop), walk(expr))
-    case EExists(ref) =>
-      EExists(walk(ref))
-    case ETypeOf(base) =>
-      ETypeOf(walk(base))
-    case EInstanceOf(expr, target) =>
-      EInstanceOf(walk(expr), walk(target))
-    case ETypeCheck(expr, ty) =>
-      ETypeCheck(walk(expr), walk(ty))
-    case ESizeOf(expr) =>
-      ESizeOf(walk(expr))
-    case EClo(fname, captured) =>
-      EClo(walk(fname), walkList(captured, walk))
-    case ECont(fname) =>
-      ECont(walk(fname))
-    case EDebug(expr) =>
-      EDebug(walk(expr))
-    case EResolvePath(base, path) =>
-      EResolvePath(walk(base), walk(path))
-    case EReadFile(path) =>
-      EReadFile(walk(path))
-    case expr: ERandom     => walk(expr)
-    case expr: AstExpr     => walk(expr)
-    case expr: AllocExpr   => walk(expr)
-    case expr: LiteralExpr => walk(expr)
-  ).setLangOpt(expr.langOpt)
-
-  // random number expressions
+  def walk(expr: Expr): Expr = fields(this, expr).setLangOpt(expr.langOpt)
   def walk(rand: ERandom): ERandom = ERandom()
-
-  // abstract syntax tree (AST) expressions
-  def walk(ast: AstExpr): AstExpr = ast match
-    case ESyntactic(name, args, rhsIdx, children) =>
-      ESyntactic(
-        walk(name),
-        walkList(args, walk),
-        walk(rhsIdx),
-        walkVector(children, walkOpt(_, walk)),
-      )
-    case ELexical(name, expr) =>
-      ELexical(walk(name), walk(expr))
-
-  // allocation expressions
-  def walk(alloc: AllocExpr): AllocExpr = alloc match
-    case ERecord(tname, fields) =>
-      ERecord(
-        walk(tname),
-        walkList(fields, { case (p, e) => (walk(p), walk(e)) }),
-      )
-    case EMap(ty, pairs) =>
-      EMap(walkPair(ty, walk, walk), walkList(pairs, walkPair(_, walk, walk)))
-    case EList(exprs) =>
-      EList(walkList(exprs, walk))
-    case ECopy(obj) =>
-      ECopy(walk(obj))
-    case EKeys(map, intSorted) =>
-      EKeys(walk(map), walk(intSorted))
-
-  // literals
+  def walk(ast: AstExpr): AstExpr = fields(this, ast)
+  def walk(alloc: AllocExpr): AllocExpr = fields(this, alloc)
   def walk(lit: LiteralExpr): LiteralExpr = lit
 
-  // unary operators
+  // operators
   def walk(uop: UOp): UOp = uop
-
-  // binary operators
   def walk(bop: BOp): BOp = bop
-
-  // variadic operators
   def walk(vop: VOp): VOp = vop
-
-  // mathematical operators
   def walk(mop: MOp): MOp = mop
-
-  // conversion operators
-  def walk(cop: COp): COp = cop match
-    case COp.ToStr(radix) => COp.ToStr(walkOpt(radix, walk))
-    case op               => op
+  def walk(cop: COp): COp = fields(this, cop)
 
   // references
-  def walk(ref: Ref): Ref = (ref match
-    case Field(base, expr) => Field(walk(base), walk(expr))
-    case x: Var            => walk(x)
-  ).setLangOpt(ref.langOpt)
-
-  // identifiers
-  def walk(x: Var): Var = x match
-    case Global(x)    => Global(walk(x))
-    case local: Local => walk(local)
-  def walk(x: Local): Local = x match
-    case x: Name => walk(x)
-    case x: Temp => walk(x)
-
-  // named local identifiers
+  def walk(ref: Ref): Ref = fields(this, ref).setLangOpt(ref.langOpt)
+  def walk(x: Var): Var = fields(this, x)
+  def walk(x: Local): Local = fields(this, x)
   def walk(x: Name): Name = Name(walk(x.name))
   def walk(x: Temp): Temp = Temp(walk(x.idx))
 
   // types
   def walk(ty: Type): Type = Type(ty.ty)
+}
+
+object Walker {
+
+  type Hook[T] = BasicWalker.Hook[Walker, T]
+
+  given Hook[Inst] = _.walk(_)
+  given Hook[Expr] = _.walk(_)
+  given Hook[ERandom] = _.walk(_)
+  given Hook[AstExpr] = _.walk(_)
+  given Hook[AllocExpr] = _.walk(_)
+  given Hook[LiteralExpr] = _.walk(_)
+  given Hook[UOp] = _.walk(_)
+  given Hook[BOp] = _.walk(_)
+  given Hook[VOp] = _.walk(_)
+  given Hook[MOp] = _.walk(_)
+  given Hook[COp] = _.walk(_)
+  given Hook[Ref] = _.walk(_)
+  given Hook[Var] = _.walk(_)
+  given Hook[Local] = _.walk(_)
+  given Hook[Name] = _.walk(_)
+  given Hook[Temp] = _.walk(_)
+  given Hook[Type] = _.walk(_)
 }
