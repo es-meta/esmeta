@@ -20,8 +20,10 @@ ThisBuild / scalacOptions := Seq(
   // disable import suggestions related bug: https://github.com/scala/scala3/issues/12876
   "-Ximport-suggestion-timeout",
   "0",
-  "-Xmax-inlines", // set max number of inlines from 32 to 64
-  "64",
+  // set max number of inlines from 32 to 128: walkers and JSON codecs derived
+  // from the shapes of nodes inline once per case of a node type
+  "-Xmax-inlines",
+  "128",
 )
 
 // Java options
