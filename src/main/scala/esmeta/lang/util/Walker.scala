@@ -47,13 +47,7 @@ trait Walker extends BasicWalker {
 
   def walk(intr: Intrinsic): Intrinsic = intr
   def walk(ty: Type): Type = Type(ty.ty)
-
-  // TODO the prefix of a syntax-directed operation invocation is dropped
-  def walk(invoke: InvokeExpression): InvokeExpression =
-    fields(this, invoke) match
-      case sdo: InvokeSyntaxDirectedOperationExpression =>
-        sdo.copy(prefix = None)
-      case invoke => invoke
+  def walk(invoke: InvokeExpression): InvokeExpression = fields(this, invoke)
 }
 
 object Walker {

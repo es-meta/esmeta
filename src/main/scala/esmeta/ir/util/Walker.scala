@@ -53,11 +53,7 @@ trait Walker extends BasicWalker {
     Param(walk(name), walk(ty), walk(opt), specParam)
 
   // instructions
-  // TODO `isAbruptInst` of a walked `IIf` is reset
-  def walk(inst: Inst): Inst = (fields(this, inst) match
-    case inst: IIf => inst.copy(isAbruptInst = false)
-    case inst      => inst
-  ).setLangOpt(inst.langOpt)
+  def walk(inst: Inst): Inst = fields(this, inst).setLangOpt(inst.langOpt)
 
   // expressions
   def walk(expr: Expr): Expr = fields(this, expr).setLangOpt(expr.langOpt)
