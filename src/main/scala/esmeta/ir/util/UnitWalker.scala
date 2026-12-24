@@ -37,8 +37,8 @@ trait UnitWalker extends BasicUnitWalker {
 
   // function parameters
   def walk(param: Param): Unit =
-    val Param(name, opt, ty, _) = param
-    walk(name); walk(opt); walk(ty)
+    val Param(name, ty, opt, _) = param
+    walk(name); walk(ty); walk(opt)
 
   // instructions
   def walk(inst: Inst): Unit = fields(this, inst)

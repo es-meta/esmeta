@@ -4,7 +4,7 @@ import io.circe.*, io.circe.syntax.*, io.circe.generic.semiauto.*
 import io.circe.DecodingFailure.Reason.WrongTypeExpectation
 import scala.collection.mutable.{Map => MMap}
 import scala.compiletime.constValue
-import scala.compiletime.{erasedValue, summonFrom, error, constValue}
+import scala.compiletime.{erasedValue, summonFrom, constValue}
 import scala.deriving.Mirror
 import scala.reflect.ClassTag
 
