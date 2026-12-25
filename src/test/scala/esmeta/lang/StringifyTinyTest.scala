@@ -173,6 +173,7 @@ class StringifyTinyTest extends LangTest {
       invokeNumericExpr -> "Number::add(_x_, _x_)",
       invokeClosureExpr -> "_x_(_x_)",
       invokeMethodExpr -> "_x_.[[Value]](_x_ + _x_, -_x_)",
+      invokeMethodOnFieldExpr -> "_x_.[[Value]].Bind(_x_)",
       invokeSDOExprZero -> "StringValue of |Identifier|",
       invokeSDOExprSingle -> ("StringValue of |Identifier| with argument |Identifier|"),
       invokeSDOExprMulti -> ("StringValue of |Identifier| with arguments |Identifier| and _x_"),

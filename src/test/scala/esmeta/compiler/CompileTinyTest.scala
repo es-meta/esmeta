@@ -374,6 +374,11 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       """call %0 = x.Value(x, (+ x x), (- x))
       |let x = %0""".stripMargin,
       // -----------------------------------------------------------------------
+      invokeMethodOnFieldExpr ->
+      """%0 = x.Value
+      |call %1 = %0.Bind(%0, x)
+      |let x = %1""".stripMargin,
+      // -----------------------------------------------------------------------
       invokeSDOExprZero ->
       """sdo-call %0 = (grammar-symbol |Identifier|)->StringValue()
       |let x = %0""".stripMargin,
