@@ -60,10 +60,15 @@ ArrayBufferByteLength
 ArrayBufferCopyAndDetach
 ArrayCreate
 ArrayLiteral[0,0].Evaluation
+ArrayLiteral[0,0].JSONArrayLiteralContentNodes
 ArrayLiteral[0,1].Evaluation
+ArrayLiteral[0,1].JSONArrayLiteralContentNodes
 ArrayLiteral[1,0].Evaluation
+ArrayLiteral[1,0].JSONArrayLiteralContentNodes
 ArrayLiteral[2,0].Evaluation
+ArrayLiteral[2,0].JSONArrayLiteralContentNodes
 ArrayLiteral[2,1].Evaluation
+ArrayLiteral[2,1].JSONArrayLiteralContentNodes
 ArraySetLength
 ArraySpeciesCreate
 ArrowFunction[0,0].Contains

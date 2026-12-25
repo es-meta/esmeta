@@ -32,6 +32,11 @@ case class FuncBuilder(
   /** check whether it is builtin */
   lazy val isBuiltin: Boolean = kind == Builtin
 
+  /** check whether it is a syntax-directed operation */
+  lazy val isSDO: Boolean = algo.head match
+    case _: SyntaxDirectedOperationHead => true
+    case _                              => false
+
   /** bindings for nonterminals */
   var ntBindings: List[(String, Expr, Option[Int])] = algo.head match
     case SyntaxDirectedOperationHead(Some(target), _, _, _, _) =>
