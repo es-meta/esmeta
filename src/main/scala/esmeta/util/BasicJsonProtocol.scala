@@ -4,7 +4,7 @@ import io.circe.*, io.circe.syntax.*, io.circe.generic.semiauto.*
 import io.circe.DecodingFailure.Reason.WrongTypeExpectation
 import scala.collection.mutable.{Map => MMap}
 import scala.compiletime.constValue
-import scala.compiletime.{erasedValue, summonFrom, error, constValue}
+import scala.compiletime.{erasedValue, summonFrom, constValue}
 import scala.deriving.Mirror
 import scala.reflect.ClassTag
 
@@ -207,9 +207,23 @@ object EncoderWithType {
   ): Encoder[A] =
     summonFrom {
       case encodeA: Encoder[A] => encodeA
-      case m: Mirror.Of[A] =>
-        inline if (derivingForSum) EncoderWithType.derived[A]
-        else error("Failed to find an instance of Encoder[" + typeName[A] + "]")
+      case _                   =>
+        // derive it from the shape of `A` when no instance is given
+        (inline erasedValue[A] match
+          case _: List[t] =>
+            Encoder.encodeList[t](using summonEncoder[t](false))
+          case _: Option[t] =>
+            Encoder.encodeOption[t](using summonEncoder[t](false))
+          case _: (a, b) =>
+            Encoder.encodeTuple2[a, b](using
+              summonEncoder[a](false),
+              summonEncoder[b](false),
+            )
+          case _ =>
+            EncoderWithType.derived[A](using
+              scala.compiletime.summonInline[Mirror.Of[A]],
+            )
+        ).asInstanceOf[Encoder[A]]
     }
 }
 
@@ -362,9 +376,23 @@ object DecoderWithType {
   ): Decoder[A] =
     summonFrom {
       case decodeA: Decoder[A] => decodeA
-      case m: Mirror.Of[A] =>
-        inline if (derivingForSum) DecoderWithType.derived[A]
-        else error("Failed to find an instance of Decoder[" + typeName[A] + "]")
+      case _                   =>
+        // derive it from the shape of `A` when no instance is given
+        (inline erasedValue[A] match
+          case _: List[t] =>
+            Decoder.decodeList[t](using summonDecoder[t](false))
+          case _: Option[t] =>
+            Decoder.decodeOption[t](using summonDecoder[t](false))
+          case _: (a, b) =>
+            Decoder.decodeTuple2[a, b](using
+              summonDecoder[a](false),
+              summonDecoder[b](false),
+            )
+          case _ =>
+            DecoderWithType.derived[A](using
+              scala.compiletime.summonInline[Mirror.Of[A]],
+            )
+        ).asInstanceOf[Decoder[A]]
     }
 }
 

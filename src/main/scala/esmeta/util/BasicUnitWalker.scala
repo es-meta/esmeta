@@ -1,6 +1,8 @@
 package esmeta.util
 
 import scala.collection.mutable.{Map => MMap}
+import scala.compiletime.*
+import scala.deriving.Mirror
 
 /** the basic unit walker */
 trait BasicUnitWalker {
@@ -65,4 +67,69 @@ trait BasicUnitWalker {
   def walk(str: String): Unit = {}
   def walk(bool: Boolean): Unit = {}
   def walk(int: Int): Unit = {}
+}
+
+/** visiting the fields of a node according to their static types
+  *
+  * A field whose type has a hook goes to that hook, lists, options, and pairs
+  * are visited element-wise, other nodes are visited field by field, and the
+  * remaining values are skipped.
+  */
+object BasicUnitWalker {
+
+  /** the hook of a walker `W` for values of type `T` */
+  trait Hook[-W, T] { def apply(w: W, x: T): Unit }
+
+  /** visits a value found in a field of static type `T` */
+  inline def visit[W, T](w: W, x: T): Unit = inline erasedValue[T] match
+    case _: List[t]   => x.asInstanceOf[List[t]].foreach(visit[W, t](w, _))
+    case _: Option[t] => x.asInstanceOf[Option[t]].foreach(visit[W, t](w, _))
+    case _: Vector[t] => x.asInstanceOf[Vector[t]].foreach(visit[W, t](w, _))
+    case _: (a, b) =>
+      val (l, r) = x.asInstanceOf[(a, b)]
+      visit[W, a](w, l); visit[W, b](w, r)
+    case _ =>
+      summonFrom {
+        case hook: Hook[W, T] => hook(w, x)
+        case m: Mirror.Of[T]  => fields(w, x)(using m)
+        case _                => ()
+      }
+
+  /** visits the fields of a node, or the case of a sum type it belongs to */
+  inline def fields[W, T](w: W, x: T)(using m: Mirror.Of[T]): Unit =
+    node[W, T](w, x)(using m)
+
+  // `x` is passed as `Any` because a cast to a singleton case does not inline
+  private inline def node[W, T](w: W, x: Any)(using
+    m: Mirror.Of[T],
+  ): Unit = inline m match
+    case s: Mirror.SumOf[T] =>
+      cases[W, s.MirroredElemTypes](w, x, s.ordinal(x.asInstanceOf[T]), 0)
+    case p: Mirror.ProductOf[T] =>
+      elems[W, p.MirroredElemTypes](w, x.asInstanceOf[Product], 0)
+
+  private inline def cases[W, Ts <: Tuple](
+    w: W,
+    x: Any,
+    ord: Int,
+    inline i: Int,
+  ): Unit = inline erasedValue[Ts] match
+    case _: EmptyTuple => ()
+    case _: (t *: ts) =>
+      if (ord == i) alt[W, t](w, x) else cases[W, ts](w, x, ord, i + 1)
+
+  private inline def alt[W, T](w: W, x: Any): Unit = summonFrom {
+    case hook: Hook[W, T] => hook(w, x.asInstanceOf[T])
+    case m: Mirror.Of[T]  => node[W, T](w, x)(using m)
+  }
+
+  private inline def elems[W, Ts <: Tuple](
+    w: W,
+    x: Product,
+    inline i: Int,
+  ): Unit = inline erasedValue[Ts] match
+    case _: EmptyTuple => ()
+    case _: (t *: ts) =>
+      visit[W, t](w, x.productElement(i).asInstanceOf[t])
+      elems[W, ts](w, x, i + 1)
 }

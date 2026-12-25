@@ -5,6 +5,8 @@ import esmeta.util.BasicUnitWalker
 
 /** a unit walker for IR */
 trait UnitWalker extends BasicUnitWalker {
+  import UnitWalker.given, BasicUnitWalker.fields
+
   def walk(elem: IRElem): Unit = elem match {
     case elem: Program  => walk(elem)
     case elem: Func     => walk(elem)
@@ -35,148 +37,56 @@ trait UnitWalker extends BasicUnitWalker {
 
   // function parameters
   def walk(param: Param): Unit =
-    val Param(name, opt, ty, _) = param
-    walk(name); walk(opt); walk(ty)
+    val Param(name, ty, opt, _) = param
+    walk(name); walk(ty); walk(opt)
 
   // instructions
-  def walk(inst: Inst): Unit = inst match {
-    case IExpr(expr)            => walk(expr)
-    case ILet(lhs, expr)        => walk(lhs); walk(expr)
-    case IAssign(ref, expr)     => walk(ref); walk(expr)
-    case IExpand(base, expr)    => walk(base); walk(expr)
-    case IDelete(base, expr)    => walk(base); walk(expr)
-    case IPush(from, to, front) => walk(from); walk(to); walk(front)
-    case IPop(lhs, list, front) => walk(lhs); walk(list); walk(front)
-    case IReturn(expr)          => walk(expr)
-    case IAssert(expr)          => walk(expr)
-    case IPrint(expr)           => walk(expr)
-    case INop()                 =>
-    case ISeq(insts)            => walkList(insts, walk)
-    case IIf(c, t, e, _)        => walk(c); walk(t); walk(e)
-    case IWhile(c, b)           => walk(c); walk(b)
-    case ICall(l, f, as)        => walk(l); walk(f); walkList(as, walk)
-    case ISdoCall(l, b, n, as)  => walk(l); walk(b); walk(n); walkList(as, walk)
-  }
+  def walk(inst: Inst): Unit = fields(this, inst)
 
   // expressions
-  def walk(expr: Expr): Unit = expr match {
-    case EParse(code, rule) =>
-      walk(code); walk(rule)
-    case EGrammarSymbol(name, params) =>
-      walk(name); walkList(params, walk)
-    case ESourceText(expr) =>
-      walk(expr)
-    case EYet(msg) =>
-      walk(msg)
-    case ESubstring(expr, from, to) =>
-      walk(expr); walk(from); walkOpt(to, walk)
-    case ETrim(expr, isStarting) =>
-      walk(expr); walk(isStarting)
-    case ERef(ref) =>
-      walk(ref)
-    case EUnary(uop, expr) =>
-      walk(uop); walk(expr)
-    case EBinary(bop, left, right) =>
-      walk(bop); walk(left); walk(right)
-    case EMathOp(mop, exprs) =>
-      walk(mop); walkList(exprs, walk)
-    case EVariadic(vop, exprs) =>
-      walk(vop); walkList(exprs, walk)
-    case EConvert(cop, expr) =>
-      walk(cop); walk(expr)
-    case EExists(ref) =>
-      walk(ref)
-    case ETypeOf(base) =>
-      walk(base)
-    case EInstanceOf(expr, target) =>
-      walk(expr); walk(target)
-    case ETypeCheck(expr, ty) =>
-      walk(expr); walk(ty)
-    case ESizeOf(expr) =>
-      walk(expr)
-    case EClo(fname, captured) =>
-      walk(fname); walkList(captured, walk)
-    case ECont(fname) =>
-      walk(fname)
-    case EDebug(expr) =>
-      walk(expr)
-    case EResolvePath(base, path) =>
-      walk(base); walk(path)
-    case EReadFile(path) =>
-      walk(path)
-    case expr: ERandom     => walk(expr)
-    case expr: AstExpr     => walk(expr)
-    case expr: AllocExpr   => walk(expr)
-    case expr: LiteralExpr => walk(expr)
-  }
-
-  // random number expressions
+  def walk(expr: Expr): Unit = fields(this, expr)
   def walk(rand: ERandom): Unit = {}
-
-  // abstract syntax tree (AST) expressions
-  def walk(ast: AstExpr): Unit = ast match {
-    case ESyntactic(name, args, rhsIdx, children) =>
-      walk(name)
-      walkList(args, walk)
-      walk(rhsIdx)
-      walkVector(children, walkOpt(_, walk))
-    case ELexical(name, expr) =>
-      walk(name); walk(expr)
-  }
-
-  // allocation expressions
-  def walk(alloc: AllocExpr): Unit = alloc match {
-    case ERecord(tname, fields) =>
-      walk(tname)
-      walkList(fields, { case (f, e) => (walk(f), walk(e)) })
-    case EMap(ty, pairs) =>
-      walkPair(ty, walk, walk)
-      walkList(pairs, walkPair(_, walk, walk))
-    case EList(exprs) =>
-      walkList(exprs, walk)
-    case ECopy(obj) =>
-      walk(obj)
-    case EKeys(map, intSorted) =>
-      walk(map); walk(intSorted)
-  }
-
-  // literals
+  def walk(ast: AstExpr): Unit = fields(this, ast)
+  def walk(alloc: AllocExpr): Unit = fields(this, alloc)
   def walk(lit: LiteralExpr): Unit = {}
 
-  // unary operators
+  // operators
   def walk(uop: UOp): Unit = {}
-
-  // binary operators
   def walk(bop: BOp): Unit = {}
-
-  // variadic operators
   def walk(vop: VOp): Unit = {}
-
-  // mathematical operators
   def walk(mop: MOp): Unit = {}
-
-  // conversion operators
-  def walk(cop: COp): Unit = cop match {
-    case COp.ToStr(radix) => walkOpt(radix, walk)
-    case op               =>
-  }
+  def walk(cop: COp): Unit = fields(this, cop)
 
   // references
-  def walk(ref: Ref): Unit = ref match {
-    case Field(base, expr) => walk(base); walk(expr)
-    case x: Var            => walk(x)
-  }
-
-  // identifiers
-  def walk(x: Var): Unit = x match {
+  def walk(ref: Ref): Unit = fields(this, ref)
+  def walk(x: Var): Unit = x match
     case Global(x) => walk(x)
     case x: Name   => walk(x)
     case Temp(k)   => walk(k)
-  }
-
-  // named local identifiers
   def walk(x: Name): Unit = walk(x.name)
 
   // TODO types
   def walk(ty: Type): Unit = {}
+}
+
+object UnitWalker {
+
+  type Hook[T] = BasicUnitWalker.Hook[UnitWalker, T]
+
+  given Hook[Inst] = _.walk(_)
+  given Hook[Expr] = _.walk(_)
+  given Hook[ERandom] = _.walk(_)
+  given Hook[AstExpr] = _.walk(_)
+  given Hook[AllocExpr] = _.walk(_)
+  given Hook[LiteralExpr] = _.walk(_)
+  given Hook[UOp] = _.walk(_)
+  given Hook[BOp] = _.walk(_)
+  given Hook[VOp] = _.walk(_)
+  given Hook[MOp] = _.walk(_)
+  given Hook[COp] = _.walk(_)
+  given Hook[Ref] = _.walk(_)
+  given Hook[Var] = _.walk(_)
+  given Hook[Local] = _.walk(_: Var)
+  given Hook[Name] = _.walk(_)
+  given Hook[Type] = _.walk(_)
 }
