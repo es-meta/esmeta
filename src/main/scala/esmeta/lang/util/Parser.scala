@@ -898,7 +898,7 @@ trait Parsers extends IndentParsers {
 
   // method invocation expressions
   lazy val invokeAMExpr: PL[InvokeMethodExpression] =
-    withTagForInvoke(simpleDotAccess, invokeArgs) ^^ {
+    withTagForInvoke(dotAccess, invokeArgs) ^^ {
       case (a, as, tag) => InvokeMethodExpression(a, as, tag)
     }
 
@@ -1364,8 +1364,9 @@ trait Parsers extends IndentParsers {
     "[" ~> expr <~ "]" ^^ { case i => IndexLookup(_, i) },
   ) ^^ { case b ~ cs => cs.foldLeft(b: Reference) { case (r, c) => c(r) } }
 
-  lazy val simpleDotAccess: PL[Access] = variable ~ ("." ~> nameWithKind) ^^ {
-    case b ~ (n, k) => Access(b, n, k, AccessForm.Dot)
+  // base references ending with a dot-style access (e.g., `_x_.[[F]].Method`)
+  lazy val dotAccess: PL[Access] = baseRef ^? {
+    case a @ Access(_, _, _, AccessForm.Dot) => a
   }
 
   // term references
