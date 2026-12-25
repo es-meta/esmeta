@@ -331,12 +331,13 @@ class Compiler(
       fb.addInst(IAssert(compile(fb, cond)))
     case IfStep(cond, thenStep, elseStep, _) =>
       // the names bound by a production condition are visible only where the
-      // condition holds
+      // condition holds, and the names bound in a branch only in the branch
       val ntBindings = fb.ntBindings
       val c = compile(fb, cond)
       val thenInst = compileWithScope(fb, thenStep)
       fb.ntBindings = ntBindings
       val elseInst = elseStep.fold(emptyInst)(compileWithScope(fb, _))
+      fb.ntBindings = ntBindings
       fb.addInst(IIf(c, thenInst, elseInst))
     case RepeatStep(cond, body) =>
       import RepeatStep.LoopCondition.*
@@ -883,17 +884,22 @@ class Compiler(
   /** the child Parse Node that a nonterminal literal refers to, if any */
   def childOf(fb: FuncBuilder, nt: NonterminalLiteral): Option[Expr] =
     val xs = fb.ntBindings.filter(_._1 == nt.name)
-    xs.lift(nt.ordinal.getOrElse(1) - 1).map {
-      case (_, base, None)      => base
-      case (_, base, Some(idx)) => toERef(fb, base, EMath(idx))
-    }
+    if (xs.isEmpty) None
+    else
+      // an ordinal larger than the number of the children is an error
+      Some(xs(nt.ordinal.getOrElse(1) - 1) match
+        case (_, base, None)      => base
+        case (_, base, Some(idx)) => toERef(fb, base, EMath(idx)),
+      )
 
-  /** check whether an expression is a nonterminal literal that is not a child
-    * of the production of the current syntax-directed operation
+  /** check whether an expression is a nonterminal literal that is a child of
+    * another alternative of the production, but not of the alternative that the
+    * current syntax-directed operation is defined for
     */
   def isMissingChild(fb: FuncBuilder, expr: Expression): Boolean = expr match
-    case nt: NonterminalLiteral => fb.isSDO && childOf(fb, nt).isEmpty
-    case _                      => false
+    case nt: NonterminalLiteral =>
+      fb.siblingNts.contains(nt.name) && childOf(fb, nt).isEmpty
+    case _ => false
 
   /** the grammar symbol that a nonterminal literal denotes */
   def grammarSymbol(nt: NonterminalLiteral): Expr =
@@ -1059,9 +1065,9 @@ class Compiler(
               val (b, bExpr) = fb.newTIdWithExpr
               fb.addInst(ICall(b, AUX_HAS_DUPLICATE, List(x)))
               bExpr
-            // a nonterminal that the production does not have is not present:
-            // productions may share an algorithm that mentions the children
-            // of only some of them
+            // alternatives of a production may share an algorithm that mentions
+            // the children of only some of them: a child of another
+            // alternative is not present
             case Present if isMissingChild(fb, expr) => F
             case Present =>
               x match
