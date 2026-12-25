@@ -677,7 +677,11 @@ class Compiler(
           else fb.newTIdWithExpr(ERef(base))
         val fexpr = ERef(Field(b, method))
         val (x, xExpr) = fb.newTIdWithExpr
-        fb.addInst(ICall(x, fexpr, bExpr :: args.map(compile(fb, _))))
+        val as = args.map(compile(fb, _))
+        // A method takes its base as the first argument. A name that no type
+        // declares as a method is a field holding an abstract closure.
+        val isMethod = tyModel.methodNames.contains(access.name)
+        fb.addInst(ICall(x, fexpr, if (isMethod) bExpr :: as else as))
         xExpr
       case InvokeSyntaxDirectedOperationExpression(base, name, args, _, _) =>
         // XXX BUG in Static Semantics: CharacterValue

@@ -1586,9 +1586,17 @@ trait Parsers extends IndentParsers {
   // end of step
   trait StepUpdater { def apply[T <: Step](s: T): T }
   private lazy val end: Parser[StepUpdater] =
-    // todo: check existence of spaces & pass to stringifier
+    // A parenthesized remark is separated from the step by a space. A
+    // parenthesis attached to the previous word is the arguments of an
+    // invocation that was not parsed, and should not be dropped as a remark.
+    val remark = Parser { in =>
+      val (src, off) = (in.source, in.offset)
+      if (off < src.length && src.charAt(off) == '(')
+        Failure("a remark should be separated by a space", in)
+      else regex("\\(.*\\)".r)(in)
+    }
     val pre =
-      "\\(.*\\)".r ^^ { " " + _ } |
+      remark ^^ { " " + _ } |
       "as defined in" ~> withTag("") ^^ {
         case b => " as defined in " + b.tagString
       } |

@@ -222,11 +222,24 @@ object LangTest {
     )
   lazy val invokeClosureExpr =
     InvokeAbstractClosureExpression(x, List(refExpr))
-  lazy val invokeMethodExpr =
-    InvokeMethodExpression(access, List(addExpr, unExpr), HtmlTag.None)
+  lazy val invokeClosureFieldExpr = InvokeMethodExpression(
+    Access(x, "ModifyOp"),
+    List(lengthExpr),
+    HtmlTag.None,
+  )
+  lazy val invokeIndexMethodExpr = InvokeMethodExpression(
+    Access(IndexLookup(x, refExpr), "HasBinding", AccessKind.Component(false)),
+    List(refExpr),
+    HtmlTag.None,
+  )
+  lazy val invokeMethodExpr = InvokeMethodExpression(
+    Access(x, "Get"),
+    List(addExpr, unExpr),
+    HtmlTag.None,
+  )
   lazy val invokeMethodOnFieldExpr =
     InvokeMethodExpression(
-      Access(access, "Bind", AccessKind.Component()),
+      Access(access, "HasBinding", AccessKind.Component()),
       List(refExpr),
       HtmlTag.None,
     )

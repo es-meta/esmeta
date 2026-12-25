@@ -371,12 +371,19 @@ class CompileTinyTest extends CompilerTest with SyntaxCoverage {
       |let x = %0""".stripMargin,
       // -----------------------------------------------------------------------
       invokeMethodExpr ->
-      """call %0 = x.Value(x, (+ x x), (- x))
+      """call %0 = x.Get(x, (+ x x), (- x))
       |let x = %0""".stripMargin,
+      invokeClosureFieldExpr ->
+      """call %0 = x.ModifyOp((sizeof x))
+      |let x = %0""".stripMargin,
+      invokeIndexMethodExpr ->
+      """%0 = x[x]
+      |call %1 = %0.HasBinding(%0, x)
+      |let x = %1""".stripMargin,
       // -----------------------------------------------------------------------
       invokeMethodOnFieldExpr ->
       """%0 = x.Value
-      |call %1 = %0.Bind(%0, x)
+      |call %1 = %0.HasBinding(%0, x)
       |let x = %1""".stripMargin,
       // -----------------------------------------------------------------------
       invokeSDOExprZero ->

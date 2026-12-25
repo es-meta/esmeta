@@ -37,6 +37,16 @@ class StringifyTinyTest extends LangTest {
     // -------------------------------------------------------------------------
     // algorithm steps
     // -------------------------------------------------------------------------
+    check("Step (remarks)") {
+      // a parenthesized remark is separated from the step by a space
+      val remarked = "let _x_ be _x_ (see the note)."
+      val step = Step.from(remarked)
+      assert(!step.isInstanceOf[YetStep])
+      assert(step.toString == remarked)
+      // arguments that are not parsed are not dropped as a remark
+      assert(optional(Step.from("let _x_ be Foo(_x_).Bar(_x_).")).isEmpty)
+    }
+
     checkParseAndStringify("Step", Step)(
       letStep -> "let _x_ be _x_.",
       letCopyStep -> "let _x_ be a copy of _x_.",
@@ -172,8 +182,10 @@ class StringifyTinyTest extends LangTest {
       invokeAOExpr -> "ToObject(_x_ + _x_, -_x_)",
       invokeNumericExpr -> "Number::add(_x_, _x_)",
       invokeClosureExpr -> "_x_(_x_)",
-      invokeMethodExpr -> "_x_.[[Value]](_x_ + _x_, -_x_)",
-      invokeMethodOnFieldExpr -> "_x_.[[Value]].Bind(_x_)",
+      invokeMethodExpr -> "_x_.[[Get]](_x_ + _x_, -_x_)",
+      invokeClosureFieldExpr -> "_x_.[[ModifyOp]](the length of _x_)",
+      invokeMethodOnFieldExpr -> "_x_.[[Value]].HasBinding(_x_)",
+      invokeIndexMethodExpr -> "_x_[_x_].HasBinding(_x_)",
       invokeSDOExprZero -> "StringValue of |Identifier|",
       invokeSDOExprSingle -> ("StringValue of |Identifier| with argument |Identifier|"),
       invokeSDOExprMulti -> ("StringValue of |Identifier| with arguments |Identifier| and _x_"),

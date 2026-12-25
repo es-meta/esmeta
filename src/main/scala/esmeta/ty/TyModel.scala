@@ -14,6 +14,16 @@ case class TyModel(decls: List[TyDecl] = Nil) extends TyElem {
     decl <- decls
   } yield decl.name -> decl).toMap
 
+  /** names of the methods declared in types */
+  lazy val methodNames: Set[String] = (for {
+    decl <- decls
+    elem <- decl.elems
+    name <- elem match
+      case AbsMethod(name)       => Some(name)
+      case ConMethod(name, _, _) => Some(name)
+      case _: Field              => None
+  } yield name).toSet
+
   /** get method map */
   lazy val methodOf: String => Map[String, String] = cached { tname =>
     for {

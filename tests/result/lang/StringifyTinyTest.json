@@ -13,5 +13,6 @@
   "MathOpExpression" : true,
   "Reference" : true,
   "Step" : true,
+  "Step (remarks)" : true,
   "Type" : true
 }
