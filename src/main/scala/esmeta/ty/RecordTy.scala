@@ -200,7 +200,7 @@ object RecordTy extends Parser.From(Parser.recordTy) {
             pair <- update(pair, f, Binding(ty), refine = false)
           } yield pair
       },
-    )
+    ).boundFields(maxFieldDepth)
   def apply(pair: (String, FieldMap)): RecordTy = apply(Map(pair))
   def apply(name: String, fieldMap: FieldMap): RecordTy =
     apply(Map(name -> fieldMap))

@@ -210,6 +210,23 @@ class LawTinyTest extends TyTest {
       (ReturnT <= AbruptT("break")) -> false,
     )
 
+    // the nesting depth of list types is bounded by `ListTy.maxDepth` (2)
+    def rec(ty: ValueTy): ValueTy = ValueTy(record =
+      RecordTy.Elem(Map("A" -> FieldMap(Map("f" -> Binding(ty))))),
+    )
+    checkEqual("list depth")(
+      ListT(ListT(NumberT)) -> ValueTy(list =
+        ListTy.Elem(ValueTy(list = ListTy.Elem(NumberT))),
+      ),
+      ListT(ListT(ListT(NumberT))) -> ListT(ListT(ListT)),
+      ListT(ListT(ListT(NumberT) || StrT)) -> ListT(ListT(ListT || StrT)),
+      (ListT(ListT(ListT(NumberT))) || ListT(ListT(ListT(StrT)))) ->
+      ListT(ListT(ListT)),
+      // nesting is counted through record fields
+      ListT(rec(ListT(ListT(NumberT)))) -> ListT(rec(ListT(ListT))),
+      (ListT(ListT(ListT)) <= ListT(ListT(ListT(NumberT)))) -> true,
+    )
+
     checkEqual("canonicalize")(
       MathIntTy(intSet(1, 2)).canon -> MathIntTy(intSet(1, 2)),
       MathSignTy(Sign.Zero).canon -> MathIntTy(IntTy.Zero),
