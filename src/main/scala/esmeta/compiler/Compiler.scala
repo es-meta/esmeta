@@ -330,13 +330,15 @@ class Compiler(
     case AssertStep(cond) =>
       fb.addInst(IAssert(compile(fb, cond)))
     case IfStep(cond, thenStep, elseStep, _) =>
-      fb.addInst(
-        IIf(
-          compile(fb, cond),
-          compileWithScope(fb, thenStep),
-          elseStep.fold(emptyInst)(compileWithScope(fb, _)),
-        ),
-      )
+      // the names bound by a production condition are visible only where the
+      // condition holds, and the names bound in a branch only in the branch
+      val ntBindings = fb.ntBindings
+      val c = compile(fb, cond)
+      val thenInst = compileWithScope(fb, thenStep)
+      fb.ntBindings = ntBindings
+      val elseInst = elseStep.fold(emptyInst)(compileWithScope(fb, _))
+      fb.ntBindings = ntBindings
+      fb.addInst(IIf(c, thenInst, elseInst))
     case RepeatStep(cond, body) =>
       import RepeatStep.LoopCondition.*
       val (x, xExpr) = fb.newTIdWithExpr
@@ -863,6 +865,46 @@ class Compiler(
   def compile(op: UnaryExpressionOperator): UOp = op match
     case UnaryExpressionOperator.Neg => UOp.Neg
 
+  // ---------------------------------------------------------------------------
+  // Nonterminal literals
+  //
+  // A nonterminal literal `|X|` is written in the same way for two meanings,
+  // and the meaning depends on where the sentence is:
+  //
+  //   1. `the grammar symbol |X|` is always the grammar symbol. It is a
+  //      different node (`GrammarSymbolLiteral`).
+  //   2. In `_x_ is |X|` or `_x_ is one of |X|, ...`, it is the grammar symbol
+  //      if `_x_` is a parameter whose type is a grammar symbol.
+  //   3. Otherwise, it is a child Parse Node if the name `X` is bound: by the
+  //      production of the syntax-directed operation, or by a preceding
+  //      production condition (`If _x_ is <emu-grammar>A : X</emu-grammar>`).
+  //   4. Otherwise, it is the grammar symbol.
+  // ---------------------------------------------------------------------------
+
+  /** the child Parse Node that a nonterminal literal refers to, if any */
+  def childOf(fb: FuncBuilder, nt: NonterminalLiteral): Option[Expr] =
+    val xs = fb.ntBindings.filter(_._1 == nt.name)
+    if (xs.isEmpty) None
+    else
+      // an ordinal larger than the number of the children is an error
+      Some(xs(nt.ordinal.getOrElse(1) - 1) match
+        case (_, base, None)      => base
+        case (_, base, Some(idx)) => toERef(fb, base, EMath(idx)),
+      )
+
+  /** check whether an expression is a nonterminal literal that is a child of
+    * another alternative of the production, but not of the alternative that the
+    * current syntax-directed operation is defined for
+    */
+  def isMissingChild(fb: FuncBuilder, expr: Expression): Boolean = expr match
+    case nt: NonterminalLiteral =>
+      fb.siblingNts.contains(nt.name) && childOf(fb, nt).isEmpty
+    case _ => false
+
+  /** the grammar symbol that a nonterminal literal denotes */
+  def grammarSymbol(nt: NonterminalLiteral): Expr =
+    EGrammarSymbol(nt.name, nt.flags.map(_ `startsWith` "+"))
+
   /** compile a right operand of an is/are condition */
   def compileIsAreRight(
     fb: FuncBuilder,
@@ -871,9 +913,9 @@ class Compiler(
   ): Expr = (left, right) match
     case (
           ReferenceExpression(x: Variable),
-          NonterminalLiteral(None, name, flags, false),
+          nt @ NonterminalLiteral(None, _, _, false),
         ) if isGrammarSymbolParam(fb, x.name) =>
-      EGrammarSymbol(name, flags.map(_ `startsWith` "+"))
+      grammarSymbol(nt)
     case _ => compile(fb, right)
 
   /** check whether a variable is a parameter of grammar symbol type */
@@ -893,14 +935,8 @@ class Compiler(
     case CodeLiteral(code) => EStr(code)
     case GrammarSymbolLiteral(name, flags) =>
       EGrammarSymbol(name, flags.map(_ `startsWith` "+"))
-    case NonterminalLiteral(ordinal, name, flags, _) =>
-      val ntNames = fb.ntBindings.map(_._1)
-      if (ntNames contains name) {
-        val xs = fb.ntBindings.filter(_._1 == name)
-        xs(ordinal.getOrElse(1) - 1) match
-          case (_, base, None)      => base
-          case (_, base, Some(idx)) => toERef(fb, base, EMath(idx))
-      } else EGrammarSymbol(name, flags.map(_ `startsWith` "+"))
+    case nt: NonterminalLiteral =>
+      childOf(fb, nt).getOrElse(grammarSymbol(nt))
     case EnumLiteral(name)   => EEnum(name)
     case StringLiteral(s, _) => EStr(s)
     case FieldLiteral(field) => EStr(field)
@@ -1029,6 +1065,10 @@ class Compiler(
               val (b, bExpr) = fb.newTIdWithExpr
               fb.addInst(ICall(b, AUX_HAS_DUPLICATE, List(x)))
               bExpr
+            // alternatives of a production may share an algorithm that mentions
+            // the children of only some of them: a child of another
+            // alternative is not present
+            case Present if isMissingChild(fb, expr) => F
             case Present =>
               x match
                 case ERef(Name(name))

@@ -33,3 +33,12 @@ index 22dc069f..aa29d373 100644
                1. Suspend the running execution context.
                1. If _module_.[[HasTLA]] is *false*, then
                  1. Assert: _capability_ is not present.
+@@ -47496,7 +47493,7 @@
+         <emu-alg>
+           1. Assert: |Elision| is not present.
+           1. If |ElementList| is not present, return a new empty List.
+-          1. Return the the JSONArrayLiteralContentNodes of |ElementList|.
++          1. Return the JSONArrayLiteralContentNodes of |ElementList|.
+         </emu-alg>
+ 
+         <emu-grammar>ElementList : Elision? AssignmentExpression</emu-grammar>

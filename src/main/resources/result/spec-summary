@@ -6,10 +6,10 @@
     - syntactic: 205
   - extended productions for web: 29
 - algorithms: 2909
-  - complete: 2561 (88.04%)
+  - complete: 2566 (88.21%)
   - equals: 2692 (92.54%)
 - algorithm steps: 22893
-  - complete: 22197 (96.96%)
+  - complete: 22202 (96.98%)
 - types: 8381
   - known: 7486 (89.32%)
   - yet: 208 (2.48%)

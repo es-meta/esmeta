@@ -32,6 +32,14 @@ case class FuncBuilder(
   /** check whether it is builtin */
   lazy val isBuiltin: Boolean = kind == Builtin
 
+  /** nonterminals in the alternatives of the production that a syntax-directed
+    * operation is defined for
+    */
+  lazy val siblingNts: Set[String] = algo.head match
+    case SyntaxDirectedOperationHead(Some(target), _, _, _, _) =>
+      grammar.nameMap(target.lhsName).nts.map(_.name).toSet
+    case _ => Set()
+
   /** bindings for nonterminals */
   var ntBindings: List[(String, Expr, Option[Int])] = algo.head match
     case SyntaxDirectedOperationHead(Some(target), _, _, _, _) =>
