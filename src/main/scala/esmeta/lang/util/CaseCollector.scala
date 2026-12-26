@@ -165,7 +165,30 @@ class CaseCollector extends UnitWalker {
     super.walk(step)
   }
 
-  override def walk(expr: Expression): Unit = {
+  // Each expression is recorded once, by the hook of its most specific
+  // category: operands of calculations are typed as `CalcExpression` and reach
+  // only that hook.
+  override def walk(expr: Expression): Unit =
+    expr match
+      case _: CalcExpression | _: MultilineExpression =>
+      case _                                          => record(expr)
+    super.walk(expr)
+
+  override def walk(expr: CalcExpression): Unit =
+    expr match
+      case _: InvokeExpression =>
+      case _                   => record(expr)
+    super.walk(expr)
+
+  override def walk(expr: InvokeExpression): Unit =
+    record(expr)
+    super.walk(expr)
+
+  override def walk(expr: MultilineExpression): Unit =
+    record(expr)
+    super.walk(expr)
+
+  private def record(expr: Expression): Unit = {
     val add = getAdd(exprs, expr)
     import ConversionExpressionForm.*
     add(expr match {
@@ -415,7 +438,6 @@ class CaseCollector extends UnitWalker {
       case MetaExpression(name, _) =>
         raise(s"polyfill DSL meta-variable cannot be collected: $name")
     })
-    super.walk(expr)
   }
 
   override def walk(cond: Condition): Unit = {
