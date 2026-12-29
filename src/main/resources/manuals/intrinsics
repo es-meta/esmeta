@@ -35,6 +35,7 @@ Function = BuiltinFunctionObject [
 Function.prototype = BuiltinFunctionObject [
   Extensible: true;
   Prototype: #INTRINSICS.Object.prototype;
+  InitialName: "";
   __CODE__: clo<INTRINSICS.Function.prototype>;
 ] {
   length: [FFT] 0.0f;
@@ -945,6 +946,7 @@ Proxy = BuiltinFunctionObject [
 // https://tc39.es/ecma262/#sec-%throwtypeerror%
 ThrowTypeError = BuiltinFunctionObject [
   Extensible: false;
+  InitialName: "";
 ] {
   length: [FFF] 0.0f;
   name: [FFF] "";
