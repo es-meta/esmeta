@@ -477,7 +477,11 @@ class Debugger(st: State) extends Interpreter(st) {
     protected def on: Unit = trigger = true
     protected def count: Int
     def saveCount: Unit = prevCount = count
-    def check: Unit = if (enabled && prevCount < count) this.on
+    // a continuation replaces the call stack, so the count also grows when a
+    // call stack having a counted context is restored. Thus, it is triggered
+    // only when the current context is a counted one.
+    protected def isCurrent: Boolean = true
+    def check: Unit = if (enabled && prevCount < count && isCurrent) this.on
     def toggle() = { enabled = !enabled }
     protected def getContexts: List[Context] =
       st.context :: st.callStack.map(_.context)
@@ -489,12 +493,11 @@ class Debugger(st: State) extends Interpreter(st) {
     steps: List[Int],
     var enabled: Boolean = true,
   ) extends Breakpoint {
-    override protected def count: Int =
-      getContexts.count(ctxt =>
-        ctxt.func.irFunc.algo.map(_.name) == Some(
-          algoName,
-        ) && ctxt.cursor.stepsOpt == Some(steps),
-      )
+    private def isTarget(ctxt: Context): Boolean =
+      ctxt.func.irFunc.algo.map(_.name) == Some(algoName) &&
+      ctxt.cursor.stepsOpt == Some(steps)
+    override protected def count: Int = getContexts.count(isTarget)
+    override protected def isCurrent: Boolean = isTarget(st.context)
   }
 
   /** breakpoints by ECMAScript code line */
