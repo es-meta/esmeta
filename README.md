@@ -22,8 +22,8 @@ language tools from it.
   [ECMA-262](https://github.com/tc39/ecma262/actions/workflows/esmeta-typecheck.yml)
   and [Test262](https://github.com/tc39/test262/actions/workflows/esmeta-test262.yml)
   on every pull request.
-- **Automatic.** It parses 96.98% of the 22,893 algorithm steps of ES2026.
-- **Finds real bugs.** [61+ fixes](https://github.com/es-meta/esmeta/wiki) are
+- **Automatic.** It parses over 96% of the algorithm steps of ES2026.
+- **Finds real bugs.** [60+ fixes](https://github.com/es-meta/esmeta/wiki) are
   merged into ECMA-262, and 200+ bugs are fixed in JavaScript engines and
   transpilers.
 
