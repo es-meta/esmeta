@@ -171,8 +171,9 @@ trait Walker extends BasicWalker {
 
   /** list types */
   def walk(ty: ListTy): ListTy = ty match
-    case ListTy.Elem(elem) => ListTy.Elem(walk(elem))
-    case _                 => ty
+    case ListTy.Elem(elem) =>
+      ListTy.Elem(walk(elem)).boundDepth(ListTy.maxDepth)
+    case _ => ty
 
   /** map types */
   def walk(ty: MapTy): MapTy = ty match

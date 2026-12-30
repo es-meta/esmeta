@@ -280,7 +280,7 @@ trait Parsers extends BasicParsers {
 
   private lazy val singleListTy: Parser[ListTy] = {
     import ListTy.*
-    "List[" ~> valueTy <~ "]" ^^ { case v => Elem(v) } |
+    "List[" ~> valueTy <~ "]" ^^ { case v => Elem(v).boundDepth(maxDepth) } |
     "List" ^^^ Top |
     "Nil" ^^^ Nil
   }.named("ty.ListTy (single)")
