@@ -1,0 +1,7 @@
+let map = @REALM.GlobalObject.__MAP__
+assert (= map.sameDirect.Value true)
+assert (= map.sameWrapped.Value true)
+assert (= map.sameArgument.Value true)
+assert (= map.sameArrow.Value true)
+assert (= map.distinctSites.Value true)
+assert (= map.distinctParses.Value true)
