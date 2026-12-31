@@ -16,6 +16,7 @@ import esmeta.util.BaseUtils.*
 import esmeta.util.SystemUtils.*
 import java.io.PrintWriter
 import java.math.MathContext.{DECIMAL128, UNLIMITED}
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeoutException
 import scala.annotation.tailrec
 import scala.collection.mutable.{Map => MMap}
@@ -224,11 +225,18 @@ class Interpreter(
             AstValue(ast)
           // re-parse from existing AST because of `covered-by` phrase
           case (AstValue(ast), GrammarSymbol(name, params), _, _) =>
-            val x = ast.toString(grammar = Some(grammar))
             val parserArgs = if (params.isEmpty) ast.getArgs else params
-            val newAst = esParser(name, parserArgs).from(x)
-            ast.loc.map(newAst.rebaseLoc)
-            AstValue(newAst)
+            val rule = GrammarSymbol(name, parserArgs)
+            val parses = coveredParses.computeIfAbsent(ast, _ => MMap.empty)
+            val covered = parses.getOrElseUpdate(
+              rule, {
+                val x = ast.toString(grammar = Some(grammar))
+                val newAst = esParser(name, parserArgs).from(x)
+                ast.loc.foreach(newAst.rebaseLoc)
+                newAst
+              },
+            )
+            AstValue(covered)
           case (v, _, _, _) => throw InvalidParseSource(code, v)
       } catch {
         case _: Throwable => st.allocList(Nil) // NOTE: throw a List of errors
@@ -486,6 +494,9 @@ class Interpreter(
 
   /** cache to get syntax-directed operation (SDO) */
   private val getSdo = cached[(Ast, String), Option[(Ast, Func)]](_.getSdo(_))
+
+  // GetTemplateObject distinguishes sites even when their syntax is identical.
+  private val coveredParses = new IdentityHashMap[Ast, MMap[GrammarSymbol, Ast]]
 
   // create a new context
   protected def createContext(
